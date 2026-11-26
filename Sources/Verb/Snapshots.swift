@@ -332,6 +332,8 @@ import VerbEngine
                           "Ciao Marco, ti confermo la riunione di mercoledì alle tre. Porto io le slide con i numeri del trimestre e una proposta per il budget di novembre. Se riesci, mandami prima l’ordine del giorno così ci prepariamo con calma.")
         return [
             OpenState(name: "words", height: 92, everyScreen: true, apply: speaking),
+            // The next dictation is said while the last is still being written, and the last one's box waits behind it.
+            OpenState(name: "words-while-writing", height: 92, apply: { model.phase = .polishing; speaking(); model.outcome = .copyOnly; model.pasteBox = dictation }),
             OpenState(name: "silence", height: 112, apply: { speaking(); model.silenceLeft = 3 }),
             OpenState(name: "edit", height: 112, apply: { speaking(); model.previewMode = .command; model.liveText = t("make it more formal", "rendilo più formale"); model.liveTentative = t("and shorter", "e più breve") }),
             OpenState(name: "empty", height: 72, apply: { model.phase = .idle; model.outcome = .empty; model.status = "No speech detected" }),
