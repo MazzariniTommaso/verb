@@ -8,6 +8,9 @@ public struct OverlayFacts: Equatable, Sendable {
     public enum Ending: Equatable, Sendable { case none, delivered, asSaid, copied, pasted, notPasted, failed, cancelled, empty, hint, learned }
     public enum Prompt: Equatable, Sendable { case meetingOffer, callEnded, coach, suggestion }
     public enum Meeting: Equatable, Sendable { case idle, recording, writing }
+    /// What stops dictation until it is fixed. Secure input carries no app name here: the app
+    /// reads it for the sentence.
+    public enum Blocked: Equatable, Sendable { case accessibility, secureInput, microphone }
 
     public var activity: Activity = .idle
     public var mode: Mode = .dictation
@@ -31,6 +34,7 @@ public struct OverlayFacts: Equatable, Sendable {
     public var paste = false
     public var pasteCopied = false
     public var meeting: Meeting = .idle
+    public var blocked: Blocked?
     /// The pointer is over the overlay.
     public var hovering = false
     /// A message's words are still on: they show for a few seconds, then only its symbol.
@@ -46,7 +50,7 @@ public struct OverlayScene: Equatable, Sendable {
     public enum Lead: Equatable, Sendable {
         case mark, recording, editing, asking, working, rewriting
         case done(asSaid: Bool), copied, pasted, notPasted, noSpeech, cancelled, failed, hint, learned
-        case meeting, writingNotes, call, callEnded, coach, dictionary, paste, answer
+        case meeting, writingNotes, call, callEnded, coach, dictionary, paste, answer, blocked
     }
     public enum Trail: Equatable, Sendable {
         case none
@@ -108,6 +112,8 @@ public struct OverlayScene: Equatable, Sendable {
         case .idle:
             break
         }
+        // Something stops dictation and nothing that asks for an answer is showing: it stays until fixed.
+        if EventLevel.of(facts) == .blocking { return OverlayScene(lead: .blocked, body: facts.hovering ? .detail : .none) }
         if facts.answer { return OverlayScene(lead: .answer, trail: .close, body: .answer) }
         if facts.paste { return OverlayScene(lead: .paste, trail: facts.pasteCopied ? .copied : .close, body: .paste) }
         if let prompt = facts.prompt {
@@ -209,8 +215,13 @@ public enum EventLevel: Int, CaseIterable, Comparable, Sendable {
     public var keptInActivity: Bool { self >= .read }
     public var notifies: Bool { self == .blocking }
 
-    /// The level of what the overlay shows once nothing is being recorded or written.
+    /// The level of what the overlay shows once nothing is being recorded or written. A blocked
+    /// state takes the rest of the time: below a choice, and never over a recording or a meeting.
     public static func of(_ facts: OverlayFacts) -> EventLevel {
+        let shown = showing(facts)
+        return facts.blocked != nil && facts.activity == .idle && facts.meeting == .idle && shown < .decide ? .blocking : shown
+    }
+    private static func showing(_ facts: OverlayFacts) -> EventLevel {
         if facts.answer || facts.paste { return .decide }
         if let prompt = facts.prompt { return prompt == .suggestion ? .read : .decide }
         switch facts.ending {

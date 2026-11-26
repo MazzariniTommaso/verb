@@ -342,6 +342,10 @@ struct SheetWriting: Equatable {
     @Published var accessibilityGranted = false
     /// An app holding secure input, which keeps Verb's keys from Verb; empty when it can't be named.
     @Published var keysBlockedBy: String?
+    /// A blocked state drawn by the snapshot renderer, which runs no services.
+    var blockedPreview: OverlayFacts.Blocked?
+    /// The blocked state last shown, so each occurrence is said once.
+    private var blockedShown: OverlayFacts.Blocked?
     /// Verb turned the Mac's sound down for this dictation: the overlay shows it.
     @Published var soundLowered = false
     /// The microphones someone speaks into, and the chosen one whatever it is.
@@ -596,6 +600,7 @@ struct SheetWriting: Equatable {
         }
         // The list of microphones follows Core Audio's own notice of a change (see watchDevices).
         if microphones.isEmpty { refreshMicrophones() }
+        announceBlocked()
         if !busy && Date() >= nextRetentionCheck {
             nextRetentionCheck = Date().addingTimeInterval(3600)
             do { try store.prune(retention: settings.retention, keepAudio: settings.keepAudio); pruneMeetings(); reloadHistory() } catch { notify(error.localizedDescription) }
@@ -629,6 +634,24 @@ struct SheetWriting: Equatable {
                 MainActor.assumeIsolated { self?.refreshMicrophones() }
             }
         }
+    }
+    /// What keeps dictation from starting, once the welcome is done; nil when nothing does.
+    var blockedState: OverlayFacts.Blocked? {
+        if let blockedPreview { return blockedPreview }
+        guard services, settings.onboardingComplete else { return nil }
+        if !accessibilityGranted { return .accessibility }
+        if keysBlockedBy != nil { return .secureInput }
+        if !microphoneGranted { return .microphone }
+        return nil
+    }
+    /// A blocked state that begins or ends shows on the overlay without a key press, and a
+    /// beginning is also sent to Notification Centre, once.
+    private func announceBlocked() {
+        let now = blockedState
+        guard now != blockedShown else { return }
+        blockedShown = now
+        flashOutcome?()
+        if now != nil { SystemNotice.post(blockedSentence(lang) ?? "") }
     }
     func requestMicrophone() { Task { _ = await AVCaptureDevice.requestAccess(for: .audio); refreshPermissions() } }
     func requestAccessibility() {

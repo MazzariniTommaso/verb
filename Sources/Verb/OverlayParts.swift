@@ -48,9 +48,33 @@ extension AppModel {
         case .recording: facts.meeting = .recording
         case .writing: facts.meeting = .writing
         }
+        facts.blocked = blockedState
         facts.hovering = hovering
         facts.messageFresh = fresh
         return facts
+    }
+
+    /// What stops dictation, in one sentence, for the overlay and its notification.
+    func blockedSentence(_ t: Lang) -> String? {
+        switch blockedState {
+        case .accessibility?: return t("Keys off: Accessibility isn’t allowed", "Tasti spenti: Accessibilità non consentita")
+        case .secureInput?:
+            guard let app = keysBlockedBy, !app.isEmpty else { return t("Another app is blocking the keys", "Un’altra app blocca i tasti") }
+            return t("\(app) is blocking the keys", "\(app) blocca i tasti")
+        case .microphone?: return t("Verb can’t hear: allow the microphone", "Verb non sente: consenti il microfono")
+        case nil: return nil
+        }
+    }
+    /// The button that fixes it, where there is one: secure input is the other app's to release.
+    func blockedRemedy(_ t: Lang) -> (title: String, run: () -> Void)? {
+        switch blockedState {
+        case .accessibility?: return (t("Allow Accessibility", "Consenti l’Accessibilità"), { self.requestAccessibility() })
+        case .microphone?: return (t("Open Settings", "Apri Impostazioni"), { self.openMicrophoneSettings() })
+        case .secureInput?, nil: return nil
+        }
+    }
+    func openMicrophoneSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
     }
 
     /// The one sentence of a message.
@@ -178,6 +202,7 @@ struct LeadSymbol: View {
             case .noSpeech: symbol("mic.slash", ink.secondary)
             case .cancelled: symbol("xmark.circle", ink.secondary)
             case .failed: symbol("exclamationmark.triangle", Palette.warning)
+            case .blocked: model.blockedState == .secureInput ? symbol("lock.fill", Palette.warning) : symbol("exclamationmark.triangle", Palette.warning)
             case .hint: symbol("hand.point.up.left", Palette.warning)
             case .learned: symbol("character.book.closed", Palette.success)
             case .meeting:
@@ -455,6 +480,10 @@ struct OverlayDetail: View {
                 Text(model.compactTitle(t)).font(Typeface.text(TypeSize.body)).foregroundStyle(ink.primary).lineLimit(1)
                 Spacer(minLength: Space.sm)
                 OverlayControl(kind: .close, label: t("Cancel", "Annulla")) { model.cancel() }.disabled(model.phase == .cancelling)
+            } else if case .idle = model.meeting, let sentence = model.blockedSentence(t) {
+                Text(sentence).font(Typeface.text(TypeSize.body)).foregroundStyle(ink.primary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Space.sm)
+                if let remedy = model.blockedRemedy(t) { OverlayButton(title: remedy.title, primary: true, action: remedy.run) }
             } else if case .writing(let doing) = model.meeting {
                 Text(t.message(doing)).font(Typeface.text(TypeSize.body)).foregroundStyle(ink.primary).lineLimit(1)
                 Spacer(minLength: 0)

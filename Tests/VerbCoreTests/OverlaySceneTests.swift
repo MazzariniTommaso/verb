@@ -151,3 +151,49 @@ final class AskKeysTests: XCTestCase {
         XCTAssertTrue(Assistant.systemPrompt(personal: nil, place: nil, style: nil, hasContext: false, conversation: true).contains("earlier"))
     }
 }
+
+/// What stops dictation is shown at rest, never over a recording or a choice (E07, E42, E131, E132).
+final class BlockedSceneTests: XCTestCase {
+    private func scene(_ change: (inout OverlayFacts) -> Void) -> OverlayScene {
+        var facts = OverlayFacts(); change(&facts); return OverlayScene.of(facts)
+    }
+    private func level(_ change: (inout OverlayFacts) -> Void) -> EventLevel {
+        var facts = OverlayFacts(); change(&facts); return EventLevel.of(facts)
+    }
+
+    func testABlockedStateIsASymbolWithItsSentenceUnderThePointer() {
+        for reason in [OverlayFacts.Blocked.accessibility, .secureInput, .microphone] {
+            XCTAssertEqual(scene { $0.blocked = reason }, OverlayScene(lead: .blocked))
+            XCTAssertEqual(scene { $0.blocked = reason; $0.hovering = true }, OverlayScene(lead: .blocked, body: .detail))
+            XCTAssertEqual(level { $0.blocked = reason }, .blocking)
+        }
+    }
+
+    func testNothingBlockedChangesNothing() {
+        XCTAssertTrue(scene { _ in }.isEmpty)
+        XCTAssertEqual(level { _ in }, .silent)
+    }
+
+    func testARecordingOrWritingIsNeverCovered() {
+        XCTAssertEqual(scene { $0.blocked = .microphone; $0.activity = .recording }, OverlayScene(lead: .recording, trail: .stop))
+        XCTAssertEqual(scene { $0.blocked = .accessibility; $0.activity = .working }, OverlayScene(lead: .working))
+        XCTAssertEqual(scene { $0.blocked = .secureInput; $0.meeting = .recording }.lead, .meeting)
+        XCTAssertEqual(level { $0.blocked = .microphone; $0.meeting = .recording }, .silent)
+    }
+
+    func testABoxOrAChoiceStillOutranksIt() {
+        XCTAssertEqual(scene { $0.blocked = .accessibility; $0.answer = true }.body, .answer)
+        XCTAssertEqual(scene { $0.blocked = .accessibility; $0.paste = true }.body, .paste)
+        XCTAssertEqual(scene { $0.blocked = .accessibility; $0.prompt = .meetingOffer }.body, .choice)
+        XCTAssertEqual(scene { $0.blocked = .accessibility; $0.ending = .failed }.lead, .failed)
+        XCTAssertEqual(scene { $0.blocked = .accessibility; $0.ending = .cancelled; $0.restorable = true }.lead, .cancelled)
+        XCTAssertEqual(level { $0.blocked = .accessibility; $0.ending = .failed }, .decide)
+        XCTAssertEqual(level { $0.blocked = .accessibility; $0.answer = true }, .decide)
+    }
+
+    func testItCoversWhatIsOnlyToReadOrPassing() {
+        XCTAssertEqual(scene { $0.blocked = .microphone; $0.ending = .empty }.lead, .blocked)
+        XCTAssertEqual(scene { $0.blocked = .microphone; $0.ending = .copied }.lead, .blocked)
+        XCTAssertEqual(level { $0.blocked = .microphone; $0.prompt = .suggestion }, .blocking)
+    }
+}

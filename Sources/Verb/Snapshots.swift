@@ -157,7 +157,7 @@ import VerbEngine
                     let opened = Snapshots.openStates(model, t)
                     for state in opened where state.bottom {
                         state.apply()
-                        try save("overlay-\(state.name)", OverlayBackdrop(), width: 560, height: state.height + 40)
+                        try save("overlay-\(state.name)", OverlayBackdrop(pointer: state.pointer), width: 560, height: state.height + 40)
                         Snapshots.calm(model)
                     }
                     model.settings.overlayStyle = .notch
@@ -193,7 +193,7 @@ import VerbEngine
                         // Open: one rectangle from the top edge, the words below.
                         for state in opened where tag.isEmpty || state.everyScreen {
                             state.apply()
-                            try island(state.name, height: state.height + 40)
+                            try island(state.name, height: state.height + 40, pointer: state.pointer)
                             Snapshots.calm(model)
                         }
                     }
@@ -317,6 +317,8 @@ import VerbEngine
         let height: CGFloat
         var bottom = true
         var everyScreen = false
+        /// The pointer is over the overlay.
+        var pointer = false
         let apply: () -> Void
     }
     /// Every way the overlay opens, with sample words.
@@ -356,6 +358,9 @@ import VerbEngine
             OpenState(name: "meeting-offer", height: 90, apply: { model.phase = .idle; model.outcome = .none; model.meetingOffer = "Zoom" }),
             OpenState(name: "meeting-ended", height: 90, apply: { model.phase = .idle; model.outcome = .none; model.meetingEnded = "Microsoft Teams" }),
             OpenState(name: "coach-click", height: 82, apply: { model.phase = .idle; model.outcome = .none; model.coach = .click(app: t("Messages", "Messaggi"), bundleID: "com.apple.MobileSMS") }),
+            OpenState(name: "blocked-accessibility", height: 82, pointer: true, apply: { model.phase = .idle; model.outcome = .none; model.blockedPreview = .accessibility }),
+            OpenState(name: "blocked-secure-input", height: 82, pointer: true, apply: { model.phase = .idle; model.outcome = .none; model.keysBlockedBy = "Terminal"; model.blockedPreview = .secureInput }),
+            OpenState(name: "blocked-microphone", height: 82, pointer: true, apply: { model.phase = .idle; model.outcome = .none; model.blockedPreview = .microphone }),
             OpenState(name: "suggestion", height: 90, apply: { model.phase = .idle; model.outcome = .none; model.pendingSuggestion = VocabularySuggestion(word: "Tommaso", heardAs: "Tomaso") }),
         ]
     }
@@ -366,6 +371,7 @@ import VerbEngine
         model.restorable = nil; model.keptRecording = false; model.pasteBox = nil; model.pasteCopied = false
         model.askingOnly = false; model.answer = nil; model.answerArmed = false; model.conversation = []
         model.meetingOffer = nil; model.meetingEnded = nil; model.coach = nil; model.pendingSuggestion = nil
+        model.blockedPreview = nil; model.keysBlockedBy = nil
     }
 
     /// The styles at the bottom in the states that matter, side by side.

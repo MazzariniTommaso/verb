@@ -6,6 +6,7 @@ import CryptoKit
 import IOKit
 import os
 import Security
+import UserNotifications
 import VerbCore
 import VerbEngine
 
@@ -431,5 +432,27 @@ private final class AudioSink: @unchecked Sendable {
     }
     private func close() {
         input?.stop(); input = nil; sink = nil; device = nil; prepared = false
+    }
+}
+
+/// A sentence in Notification Centre, for what stops dictation until it is fixed. It never holds
+/// dictated text. Asked for the first time one is needed; refused, it does nothing more.
+enum SystemNotice {
+    static func post(_ sentence: String) {
+        // Notification Centre needs the app bundle: a bare binary, as in renders and checks, has none.
+        guard !sentence.isEmpty, Bundle.main.bundlePath.hasSuffix(".app") else { return }
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            func send() {
+                let content = UNMutableNotificationContent()
+                content.title = "Verb"; content.body = sentence
+                center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+            }
+            switch settings.authorizationStatus {
+            case .authorized, .provisional: send()
+            case .notDetermined: center.requestAuthorization(options: [.alert]) { granted, _ in if granted { send() } }
+            default: break
+            }
+        }
     }
 }

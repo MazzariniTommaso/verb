@@ -388,7 +388,7 @@ extension AppModel {
             case .cancelled: return t("Cancelled", "Annullata")
             case .empty: return t("No speech", "Nessuna voce")
             case .hint, .learned: return t.message(status)
-            case .none: return "Verb"
+            case .none: return blockedSentence(t) ?? "Verb"
             }
         case .authorizing: return t("One moment", "Un attimo")
         default: return pressedWhileBusy ? t("Wait · still writing", "Aspetta · sto scrivendo") : phaseTitle(t)
