@@ -38,8 +38,12 @@ final class OverlaySceneTests: XCTestCase {
     func testANoFieldDictationWaitsInTheBox() {
         XCTAssertEqual(scene { $0.ending = .notPasted; $0.paste = true }, OverlayScene(lead: .paste, trail: .close, body: .paste))
         XCTAssertEqual(scene { $0.ending = .notPasted; $0.paste = true; $0.pasteCopied = true }.trail, .copied)
-        // Closed with ×, the text stays as the last dictation.
-        XCTAssertEqual(scene { $0.ending = .notPasted }, OverlayScene(lead: .copied))
+    }
+
+    func testTextThatWasNotPastedNeverShowsAsCopied() {
+        // The clipboard is left alone, so the copied symbol would send ⌘V to the old clipboard.
+        XCTAssertEqual(scene { $0.ending = .notPasted }, OverlayScene(lead: .notPasted, body: .message))
+        XCTAssertEqual(scene { $0.ending = .notPasted; $0.messageFresh = false }, OverlayScene(lead: .notPasted))
     }
 
     func testEndingsAreSymbolsAndMessagesFade() {

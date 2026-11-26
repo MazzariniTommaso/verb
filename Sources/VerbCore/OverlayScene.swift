@@ -45,7 +45,7 @@ public struct OverlayFacts: Equatable, Sendable {
 public struct OverlayScene: Equatable, Sendable {
     public enum Lead: Equatable, Sendable {
         case mark, recording, editing, asking, working, rewriting
-        case done(asSaid: Bool), copied, pasted, noSpeech, cancelled, failed, hint, learned
+        case done(asSaid: Bool), copied, pasted, notPasted, noSpeech, cancelled, failed, hint, learned
         case meeting, writingNotes, call, callEnded, coach, dictionary, paste, answer
     }
     public enum Trail: Equatable, Sendable {
@@ -126,8 +126,9 @@ public struct OverlayScene: Equatable, Sendable {
         case .delivered: return OverlayScene(lead: .done(asSaid: false))
         case .copied: return OverlayScene(lead: .copied)
         case .pasted: return OverlayScene(lead: .pasted)
-        // Not pasted, and nothing waiting in the box: as copied, the text is the last dictation.
-        case .notPasted: return OverlayScene(lead: .copied)
+        // Not pasted, and nothing waiting in the box. The clipboard is left alone, so it says so
+        // instead of showing the copied symbol: the text waits as the last dictation, for ⌃⌘V.
+        case .notPasted: return message(.notPasted)
         case .none: break
         }
         switch facts.meeting {

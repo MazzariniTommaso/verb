@@ -1381,7 +1381,11 @@ struct SheetWriting: Equatable {
     /// An app slower than a second took the paste after all: the note that said it hadn't is put right.
     private func pasteTakenLate(_ id: UUID?, app: String) {
         let note = TextInserter.notTaken(app), sent = "Paste sent to \(app)"
-        if phase == .idle, status == note { status = sent; outcome = .delivered }
+        if phase == .idle, status == note {
+            status = sent; outcome = .delivered
+            // The text went in after all: the box offering to copy it would only paste it twice.
+            if pasteBox != nil { closePasteBox() }
+        }
         guard let id, var record = try? store.all().first(where: { $0.id == id }), record.delivery == note else { return }
         record.delivery = sent
         do { try store.save(record); reloadHistory() } catch { notify(error.localizedDescription) }

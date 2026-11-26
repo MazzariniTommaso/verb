@@ -73,4 +73,17 @@ final class LibraryTransferTests: XCTestCase {
         XCTAssertEqual(try LibraryTransfer.vocabulary(from: plain, isCSV: false).map(\.word), ["Mecum"])
         XCTAssertThrowsError(try LibraryTransfer.snippets(from: Data("{}".utf8), isCSV: false))
     }
+
+    func testTransformsImportOnlyWhatIsNewAndWithoutKeys() {
+        let keys = KeyBinding(modifiers: [.control, .option], keyCode: 18, label: "⌃ ⌥ 1")
+        var existing = [Transform(name: "Polish", instruction: "Improve it.", keys: keys)]
+        let incoming = [Transform(name: "polish", instruction: "Something else."),
+                        Transform(name: "Bullet points", instruction: "Turn it into a list.", keys: keys),
+                        Transform(name: " ", instruction: "No name."),
+                        Transform(name: "Empty", instruction: "")]
+        XCTAssertEqual(LibraryTransfer.merge(incoming, into: &existing), LibraryTransfer.Outcome(added: 1, skipped: 3))
+        XCTAssertEqual(existing.map(\.name), ["Polish", "Bullet points"])
+        XCTAssertNil(existing[1].keys, "keys could clash with the ones in use: they are chosen again")
+        XCTAssertNotEqual(existing[1].id, incoming[1].id)
+    }
 }

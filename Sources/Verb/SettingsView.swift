@@ -461,8 +461,10 @@ struct SettingsView: View {
                 // The same rules as the Dictionary and Snippets pages: only what is new, nothing that clashes.
                 let words = LibraryTransfer.merge(incoming.vocabulary, into: &updated.vocabulary, snippets: updated.snippets)
                 let phrases = LibraryTransfer.merge(incoming.snippets, into: &updated.snippets, vocabulary: updated.vocabulary)
+                let transforms = LibraryTransfer.merge(incoming.transforms, into: &updated.transforms)
                 if updated != model.library { model.library = updated }
-                libraryNote = TransferNote(text: t.count(words.added, "word", "words", "parola", "parole") + " · " + t.count(phrases.added, "snippet added", "snippets added", "frase aggiunta", "frasi aggiunte"))
+                libraryNote = TransferNote(text: t.count(words.added, "word", "words", "parola", "parole") + " · " + t.count(phrases.added, "snippet", "snippets", "frase", "frasi") + " · "
+                                           + t.count(transforms.added, "transform added", "transforms added", "trasformazione aggiunta", "trasformazioni aggiunte"))
             } catch { libraryNote = TransferNote(text: t.message(error.localizedDescription), failed: true) }
         }
     }

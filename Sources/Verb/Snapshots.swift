@@ -335,6 +335,7 @@ import VerbEngine
             OpenState(name: "empty", height: 72, apply: { model.phase = .idle; model.outcome = .empty; model.status = "No speech detected" }),
             OpenState(name: "cancelled", height: 82, apply: { model.phase = .idle; model.outcome = .cancelled; model.restorable = CancelledDictation(record: DictationRecord(duration: 4), target: nil, settings: model.settings, library: model.library) }),
             OpenState(name: "failed", height: 90, apply: { model.phase = .idle; model.outcome = .failed; model.status = "Couldn't finish dictation"; model.keptRecording = true }),
+            OpenState(name: "not-pasted", height: 82, apply: { model.phase = .idle; model.outcome = .copyOnly; model.status = TextInserter.keptMoved }),
             OpenState(name: "box", height: Sizing.overlayBoxHeight, everyScreen: true, apply: { model.phase = .idle; model.outcome = .copyOnly; model.status = TextInserter.keptNoField; model.pasteBox = dictation }),
             OpenState(name: "box-copied", height: Sizing.overlayBoxHeight, apply: { model.phase = .idle; model.outcome = .copyOnly; model.pasteBox = dictation; model.pasteCopied = true }),
             OpenState(name: "ask-listening", height: Sizing.overlayBoxHeight, apply: { speaking(); model.askingOnly = true; model.liveText = t("How far is the Moon", "Quanto dista la Luna"); model.liveTentative = t("from the Earth", "dalla Terra") }),

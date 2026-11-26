@@ -98,6 +98,19 @@ public enum LibraryTransfer {
         return outcome
     }
 
+    /// Adds the new transforms to `existing`: a name already there is left out. They come without
+    /// keys, which could clash with the ones in use, and with ids of their own.
+    public static func merge(_ incoming: [Transform], into existing: inout [Transform]) -> Outcome {
+        var outcome = Outcome()
+        for transform in incoming {
+            let name = transform.name.trimmingCharacters(in: .whitespacesAndNewlines), instruction = transform.instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+            let taken = existing.contains { TextRules.canonical($0.name) == TextRules.canonical(name) }
+            if taken || name.isEmpty || instruction.isEmpty || name.count > 80 || instruction.count > 12000 { outcome.skipped += 1; continue }
+            existing.append(Transform(name: name, instruction: instruction)); outcome.added += 1
+        }
+        return outcome
+    }
+
     // MARK: CSV
 
     /// The rows of a CSV file, without its header row. Commas, semicolons (as Excel writes in

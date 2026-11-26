@@ -174,6 +174,7 @@ struct LeadSymbol: View {
             case .done(let asSaid): symbol("checkmark", asSaid ? Palette.warning : Palette.success, weight: .bold)
             case .copied: symbol("doc.on.doc", ink.primary)
             case .pasted: symbol("doc.on.clipboard", ink.primary)
+            case .notPasted: symbol("exclamationmark.circle", Palette.warning)
             case .noSpeech: symbol("mic.slash", ink.secondary)
             case .cancelled: symbol("xmark.circle", ink.secondary)
             case .failed: symbol("exclamationmark.triangle", Palette.warning)
