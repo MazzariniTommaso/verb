@@ -621,7 +621,9 @@ struct MessageFreshness: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: "\(model.phase)|\(model.outcome)|\(model.status)|\(model.cancelArmed)|\(model.pressedWhileBusy)") {
             fresh = true
-            try? await Task.sleep(nanoseconds: UInt64(Motion.message * 1_000_000_000))
+            // Its words stay as long as its level keeps it (EventLevel), less the moment its symbol stays alone.
+            let level = EventLevel.of(model.overlayFacts(hovering: false, fresh: true))
+            try? await Task.sleep(nanoseconds: UInt64(max(Motion.message, (level.seconds ?? Motion.message + 1) - 1) * 1_000_000_000))
             if !Task.isCancelled { fresh = false }
         }
     }

@@ -60,6 +60,5 @@ extension AppModel {
     func endCoach() { coachTask?.cancel(); coachTask = nil; coach = nil; flashOutcome?() }
 
     /// Something waits in the overlay for an answer, or the notch style keeps its drop: it stays.
-    var overlayHeld: Bool { coach != nil || meetingOffer != nil || meetingEnded != nil || answer != nil || pasteBox != nil }
     var keepsDrop: Bool { settings.overlayStyle == .notch && settings.notchAtRest }
 }

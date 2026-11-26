@@ -178,3 +178,48 @@ extension IslandGeometry {
         hypot(pointer.x - screen.midX, pointer.y - screen.maxY) <= radius
     }
 }
+
+/// How much an event asks of you, from L0 to L4. The level alone decides how long the overlay
+/// keeps it, whether a pointer over it holds it, whether it is kept in Activity and whether it
+/// becomes a notification, so no event picks its own timing.
+public enum EventLevel: Int, CaseIterable, Comparable, Sendable {
+    /// The result is the proof: text that went in.
+    case silent
+    /// A symbol and a value: copied, pasted, a word learned.
+    case passing
+    /// A sentence to read: why nothing was written.
+    case read
+    /// Buttons that wait for an answer: restore, the box, a call to record.
+    case decide
+    /// Something stops dictation until it is fixed.
+    case blocking
+
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+
+    /// Seconds the overlay keeps it; nil while it waits for an answer, or is still on offer.
+    public var seconds: Double? {
+        switch self {
+        case .silent: 0.8
+        case .passing: 2
+        case .read: 6
+        case .decide, .blocking: nil
+        }
+    }
+    public var heldUnderPointer: Bool { self >= .read }
+    public var keptInActivity: Bool { self >= .read }
+    public var notifies: Bool { self == .blocking }
+
+    /// The level of what the overlay shows once nothing is being recorded or written.
+    public static func of(_ facts: OverlayFacts) -> EventLevel {
+        if facts.answer || facts.paste { return .decide }
+        if let prompt = facts.prompt { return prompt == .suggestion ? .read : .decide }
+        switch facts.ending {
+        case .none, .delivered: return .silent
+        case .asSaid, .copied, .pasted, .learned: return .passing
+        case .cancelled: return facts.restorable ? .decide : .passing
+        case .failed: return .decide
+        // shortcut: the not-pasted message has no buttons yet, so it can't wait for an answer; L3 once the island gives it Copy and Paste.
+        case .empty, .hint, .notPasted: return .read
+        }
+    }
+}

@@ -326,16 +326,13 @@ import VerbCore
         guard let overlay else { return }
         let generation = overlayGeneration
         hideTask = Task { [weak self, weak overlay] in
-            // A failure stays long enough to read what to do next; a cancel, while it can be restored;
-            // a message for its words and a moment of its symbol.
-            let outcome = self?.model?.outcome
-            let message = outcome == .empty || outcome == .hint || outcome == .learned || (outcome == .delivered && self?.model?.asSaid == true)
-            let linger = self?.model?.pendingSuggestion != nil ? 10 : outcome == .failed ? Motion.lingerFailure : self?.model?.restorable != nil ? CancelledDictation.window - 2 : message ? Motion.message + 1 : Motion.linger
-            try? await Task.sleep(nanoseconds: UInt64(linger * 1_000_000_000))
-            // Under the pointer, Restore and Show why stay until they are no longer on offer.
-            while !Task.isCancelled, self?.hover.inside == true, self?.model?.restorable != nil || self?.model?.pendingSuggestion != nil || self?.model?.outcome == .failed { try? await Task.sleep(nanoseconds: 300_000_000) }
-            // A question waiting in the overlay stays until it is answered or goes.
-            while !Task.isCancelled, self?.model?.overlayHeld == true { try? await Task.sleep(nanoseconds: 300_000_000) }
+            // The level of what it shows decides how long it stays (EventLevel): a choice stays until
+            // it is answered or no longer on offer, and from a sentence up the pointer holds it.
+            @MainActor func level() -> EventLevel? { self?.model.map { EventLevel.of($0.overlayFacts(hovering: false, fresh: true)) } }
+            if let seconds = level()?.seconds { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+            while !Task.isCancelled, let now = level(), now.seconds == nil || (now.heldUnderPointer && self?.hover.inside == true) {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
             guard !Task.isCancelled, let self, let overlay, generation == self.overlayGeneration else { return }
             // The notch style stays, with nothing but the notch.
             if self.model?.keepsDrop == true {
