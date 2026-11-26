@@ -47,6 +47,8 @@ struct RunSession {
     var handsFree: Bool
     /// What was written down while it recorded.
     var early: TranscriptAhead?
+    /// What was already heard, for a dictation restored after it was cancelled while it was written: it is not heard again.
+    var transcript: String?
 }
 /// A recording that is to be written down: it runs at once, or waits for the ones before it.
 struct PendingRun {
@@ -1117,12 +1119,12 @@ struct SheetWriting: Equatable {
         operation = kept.record.id; activeRecord = kept.record; activeTarget = kept.target
         // Remote processing turned off in the meantime stays off for it too.
         var restored = kept.settings; restored.allowRemoteProcessing = kept.settings.allowRemoteProcessing && settings.allowRemoteProcessing
-        // Cancelled while the writing model worked: what was heard goes in as said, without waiting for it again.
-        // shortcut: the recording is read again, as the transcript is not kept apart; keep it with the record to skip that.
-        if !kept.record.rawText.isEmpty { restored.cleanupProvider = .off }
+        // Cancelled once it was heard: those words go in as said, without hearing the recording or waiting for the writing model again.
+        let heard = kept.record.rawText.isEmpty ? nil : kept.record.rawText
+        if heard != nil { restored.cleanupProvider = .off }
         sessionSettings = restored; sessionLibrary = kept.library; sessionTerms = kept.terms; sessionCode = kept.code
         startedByVoice = kept.record.startedByVoice == true; outcome = .none; keptRecording = false
-        run(kept.record, id: kept.record.id, target: kept.target)
+        run(kept.record, id: kept.record.id, target: kept.target, transcript: heard)
     }
     func discard(_ record: DictationRecord) throws {
         try store.delete(record)
@@ -1130,15 +1132,17 @@ struct SheetWriting: Equatable {
         reloadHistory()
     }
     /// Writes down a recording made or chosen just now: the session it needs is the model's own.
-    private func run(_ initial: DictationRecord, id: UUID, target: TextTarget?, selectedText: String? = nil) {
-        submit(PendingRun(record: initial, target: target, selectedText: selectedText, session: captureSession(for: initial)))
+    private func run(_ initial: DictationRecord, id: UUID, target: TextTarget?, selectedText: String? = nil, transcript: String? = nil) {
+        var session = captureSession(for: initial)
+        session.transcript = transcript
+        submit(PendingRun(record: initial, target: target, selectedText: selectedText, session: session))
     }
     /// What the dictation being said needs once it is written, taken from the model's own state.
     private func captureSession(for record: DictationRecord) -> RunSession {
         let early = ahead?.id == record.id ? ahead : nil
         ahead = nil
         return RunSession(settings: sessionSettings ?? settings, library: sessionLibrary ?? library, terms: sessionTerms, code: sessionCode, site: sessionSite,
-                          held: holdPaste, problem: recordingProblem, handsFree: handsFree, early: early)
+                          held: holdPaste, problem: recordingProblem, handsFree: handsFree, early: early, transcript: nil)
     }
     /// A recording starts to be written at once, or waits for the ones said before it.
     private func submit(_ pending: PendingRun) {
@@ -1164,7 +1168,7 @@ struct SheetWriting: Equatable {
     private func start(_ pending: PendingRun) {
         let initial = pending.record, id = initial.id, target = pending.target, selectedText = pending.selectedText, session = pending.session
         let snapshot = session.settings, words = session.library, terms = session.terms, code = session.code, site = session.site
-        let held = session.held, problem = session.problem, early = session.early, handsFree = session.handsFree
+        let held = session.held, problem = session.problem, early = session.early, handsFree = session.handsFree, heardAlready = session.transcript
         runningRecordID = id; runningMode = initial.mode
         let hints = words.vocabulary + terms.filter { term in !words.vocabulary.contains { $0.word == term } }.map { VocabularyEntry(word: $0) }
         if initial.mode == .command { rewrite = .voiceEdit }
@@ -1184,7 +1188,8 @@ struct SheetWriting: Equatable {
                 if snapshot.retention != .none { try store.save(record) }
                 guard let name = record.audioName, let url = paths.audioURL(name), FileManager.default.fileExists(atPath: url.path) else { throw VerbError("The recording is no longer available.") }
                 let result: SpeechResult
-                if snapshot.speechProvider == .onDevice {
+                if let heardAlready { result = SpeechResult(text: heardAlready, language: record.language, seconds: 0) }
+                else if snapshot.speechProvider == .onDevice {
                     // What was written down while it recorded is kept; only the rest is read now.
                     let done = await early?.settle()
                     result = try await speech.transcribe(url: url, variant: snapshot.localModel, language: snapshot.language, vocabulary: hints, from: done?.offset ?? 0, prior: done?.texts ?? [], priorLanguage: done?.detected,
