@@ -337,7 +337,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     /// `html` carries a formatted snippet's formatting; apps that don't read it get `text`.
     /// `copied` is the selection read by copying it, for an app that hides it from Accessibility.
     /// `late` is called if the app takes the paste after Verb said it hadn't.
-    func insert(_ text: String, html: String? = nil, target: TextTarget?, requireSelection: Bool = false, copied: String? = nil, late: (() -> Void)? = nil) async throws -> String {
+    func insert(_ text: String, html: String? = nil, target: TextTarget?, requireSelection: Bool = false, copied: String? = nil, recording: () -> Bool = { false }, late: (() -> Void)? = nil) async throws -> String {
         guard var target else { return Self.keptNoField }
         guard !target.secure else { return "Sensitive field · ready to copy" }
         guard AXIsProcessTrusted() else { return "Accessibility is off · kept as your last dictation" }
@@ -352,11 +352,14 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
 
         // Paste must run after the dictation/paste-last shortcut has been released.
         // Otherwise a physical Control/Option/Fn modifier can alter Command-V. Someone holding the
-        // keys to dictate again gets the paste as soon as they let go.
-        let deadline = Date().addingTimeInterval(8)
+        // keys to dictate again gets the paste as soon as they let go, however long that takes: only
+        // keys that stay down with nothing being recorded end the wait (PasteWait).
+        var wait = PasteWait(), last = Date()
         while Self.modifierKeysDown {
             try Task.checkCancellation()
-            guard Date() < deadline else { return "Keys still held · kept as your last dictation" }
+            let now = Date()
+            if wait.step(keysDown: true, recording: recording(), elapsed: now.timeIntervalSince(last)) == .giveUp { return "Keys still held · kept as your last dictation" }
+            last = now
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         try Task.checkCancellation()

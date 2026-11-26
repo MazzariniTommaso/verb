@@ -32,6 +32,29 @@ struct CancelledDictation {
     /// is gone, for Retry until it expires: too much to lose to a stray Escape.
     static let kept: Double = 15
 }
+/// What a dictation being written needs of the moment it was said in, kept apart from the
+/// recording that may already be going on for the next one.
+struct RunSession {
+    var settings: Settings
+    var library: Library
+    var terms: [String]
+    var code: (root: String?, paths: Bool)?
+    var site: Site?
+    /// Why it is kept in History instead of pasted, if it is.
+    var held: String?
+    /// What went wrong with the recording itself, said with the result.
+    var problem: String?
+    var handsFree: Bool
+    /// What was written down while it recorded.
+    var early: TranscriptAhead?
+}
+/// A recording that is to be written down: it runs at once, or waits for the ones before it.
+struct PendingRun {
+    let record: DictationRecord
+    let target: TextTarget?
+    let selectedText: String?
+    let session: RunSession
+}
 /// Says something to VoiceOver at once, whatever has the focus: how a dictation ended, a
 /// problem, a copy. The overlay never takes the focus, so this is how its news is heard.
 @MainActor enum Announcer {
@@ -189,7 +212,16 @@ struct SheetWriting: Equatable {
     /// Totals over every dictation, which History's clean-ups leave alone.
     @Published var stats = DictationStats()
     @Published var history: [DictationRecord] = []
-    @Published var phase: Phase = .idle
+    /// The recording and the writing are two things that can happen together: a dictation can be
+    /// said while the one before it is still being written. `phase` is what the overlay and the
+    /// rest of the app see: the recording while there is one, otherwise the writing.
+    @Published private var recordingPhase: Phase = .idle
+    @Published private var runPhase: Phase = .idle
+    var phase: Phase {
+        get { recordingPhase != .idle ? recordingPhase : runPhase }
+        // For the renderer, which draws any phase.
+        set { if newValue == .authorizing || newValue == .recording { recordingPhase = newValue } else { recordingPhase = .idle; runPhase = newValue } }
+    }
     /// Set while a voice edit or a transform runs; nil while the model only tidies up a dictation.
     @Published var rewrite: Rewrite?
     /// A dictation cancelled a moment ago, still on disk: Restore writes it down after all.
@@ -385,7 +417,16 @@ struct SheetWriting: Equatable {
     private var permissionTimer: Timer?
     private var permissionTicks = 0
     private var nextRetentionCheck = Date().addingTimeInterval(3600)
+    /// The writing under way, which Escape cancels when nothing is being recorded.
     var activeTask: Task<Void, Never>?
+    /// The microphone being asked for, and the recording being set up.
+    private var recordingTask: Task<Void, Never>?
+    /// Dictations written one at a time, in the order they were said, and the ones waiting.
+    private var queue = DictationQueue<UUID>()
+    private var waiting: [UUID: PendingRun] = [:]
+    /// The dictation being written now, and what kind it is: only a plain dictation can be followed by another.
+    private var runningRecordID: UUID?
+    private var runningMode: CaptureMode?
     private var downloadTask: Task<Void, Never>?
     private var operation: UUID?
     private var activeRecord: DictationRecord?
@@ -520,7 +561,7 @@ struct SheetWriting: Equatable {
         }
         // The microphone opens as the dictation keys go down, so the first word is heard.
         // Any other app is asked as the keys go down, while the dictation is still to start.
-        hotkeys.onPending = { [weak self] _ in self?.prepareMicrophone(); if let front = NSWorkspace.shared.frontmostApplication { FieldReach.wake(front) } }
+        hotkeys.onPending = { [weak self] mode in self?.prepareMicrophone(mode); if let front = NSWorkspace.shared.frontmostApplication { FieldReach.wake(front) } }
         hotkeys.onAbandon = { [weak self] in self?.recorder.release(); self?.preparedPosition = nil }
         hotkeys.onOtherKey = { [weak self] in self?.abandonUnspoken() }
         hotkeys.onDown = { [weak self] mode in self?.shortcutDown(mode) }
@@ -536,7 +577,7 @@ struct SheetWriting: Equatable {
         hotkeys.onTransform = { [weak self] index in self?.applyTransform(index) }
         // Escape is Verb's only while you speak and while the writing model works on a dictation:
         // otherwise it stays with the app, as in Vim or a dialog.
-        hotkeys.isRecording = { [weak self] in guard let self else { return false }; return self.phase == .recording || self.phase == .authorizing || self.phase == .polishing }
+        hotkeys.isRecording = { [weak self] in guard let self else { return false }; return self.phase == .recording || self.phase == .authorizing || self.phase == .transcribing || self.phase == .polishing }
         hotkeys.onClash = { [weak self] message in self?.notify(message) }
         hotkeys.onLoneModifiers = { [weak self] modifiers, held in self?.lonePress(modifiers, held: held) }
         hotkeys.onTypedLong = { [weak self] count in self?.typedLong(count) }
@@ -667,7 +708,7 @@ struct SheetWriting: Equatable {
     /// How a dictation ended, when its level asks to be kept: a sentence to read, or a failure.
     private func logEnding() {
         var facts = OverlayFacts(); facts.ending = endingFact
-        logActivity(status, level: EventLevel.of(facts), dictation: activeRecord?.id)
+        logActivity(status, level: EventLevel.of(facts), dictation: runningRecordID ?? activeRecord?.id)
     }
     func requestMicrophone() { Task { _ = await AVCaptureDevice.requestAccess(for: .audio); refreshPermissions() } }
     func requestAccessibility() {
@@ -698,9 +739,23 @@ struct SheetWriting: Equatable {
         notice = nil; menuChanged?()
     }
     func clearUnread() { unread = []; menuChanged?() }
+    /// Sets the phase of what the value belongs to: recording or writing. `.idle` ends both.
     func setPhase(_ value: Phase) {
         let old = phase
-        phase = value
+        switch value {
+        case .authorizing, .recording: recordingPhase = value
+        case .idle: recordingPhase = .idle; runPhase = .idle
+        default: runPhase = value
+        }
+        phaseSettled(from: old)
+    }
+    /// The recording is over. The writing of the dictation before it, if any, goes on.
+    private func endRecordingPhase() { let old = phase; cancelArmed = false; recordingPhase = .idle; phaseSettled(from: old) }
+    /// The writing is over, whatever else is going on.
+    private func endRunPhase() { let old = phase; runPhase = .idle; phaseSettled(from: old) }
+    /// What a change of the phase seen from outside brings with it.
+    private func phaseSettled(from old: Phase) {
+        let value = phase
         if value == .recording, old != .recording { lowerSound() } else if old == .recording, value != .recording { ducker.restore(); soundLowered = false }
         // Once it is all over, with the microphone closed: VoiceOver hears how it ended, and a
         // failure has a sound of its own.
@@ -783,11 +838,16 @@ struct SheetWriting: Equatable {
     }
     /// The dictation or voice-edit keys went down: record while they are held.
     func shortcutDown(_ mode: CaptureMode) {
-        guard !busy else { saidWhileBusy(); return }
+        guard !busy || canStartWhileWriting(mode) else { saidWhileBusy(); return }
         handsFree = false; begin(mode)
         // Turned down with a hint, as a voice edit with nothing selected: the microphone opened
         // as the keys went down closes again.
-        if phase == .idle { recorder.release(); preparedPosition = nil }
+        if recordingPhase == .idle { recorder.release(); preparedPosition = nil }
+    }
+    /// A plain dictation can be said while the one before it is still being written, and is
+    /// written after it. Voice edits and requests wait, and so does a dictation beyond the third in line.
+    func canStartWhileWriting(_ mode: CaptureMode) -> Bool {
+        mode == .dictation && recordingPhase == .idle && runningMode == .dictation && queue.hasRoom
     }
     /// Speaking now would be lost, so the overlay asks to wait instead of staying silent.
     private func saidWhileBusy() {
@@ -809,19 +869,19 @@ struct SheetWriting: Equatable {
     /// plain Space finishes it.
     func holdToHandsFree() {
         if phase == .recording || phase == .authorizing { if activeMode != .command { handsFree = true }; return }
-        guard !busy else { return }
+        guard !busy || canStartWhileWriting(.dictation) else { return }
         handsFree = true; begin(.dictation)
     }
     func toggle() {
         if phase == .recording { if !handsFree { handsFree = true } else { finish() }; return }
-        guard !busy else { return }
+        guard !busy || canStartWhileWriting(.dictation) else { return }
         handsFree = true; begin(.dictation)
     }
     /// `byVoice` marks a dictation started by "Ehi Verb"; `position` is where in the
     /// microphone stream its recording begins, so the words said with the phrase are kept.
     /// `withPhrase` is false when the phrase was said alone and the recording starts after it.
     func begin(_ mode: CaptureMode = .dictation, byVoice: Bool = false, from position: Int? = nil, withPhrase: Bool = true) {
-        guard !busy else { return }
+        guard !busy || canStartWhileWriting(mode) else { return }
         if settings.speechProvider == .onDevice && !speechInstalled {
             // Already on its way: how far, and nothing else to do.
             if downloadingSpeech { hint("The speech model is still downloading (\(Int(downloadProgress * 100))%)."); return }
@@ -870,19 +930,22 @@ struct SheetWriting: Equatable {
         // A model sent away while idle comes back while you speak.
         if settings.speechProvider == .onDevice { let variant = settings.localModel; Task { [weak self] in try? await self?.speech.prepare(variant) } }
         let id = UUID(); operation = id; activeTarget = target; sessionSettings = settings; sessionLibrary = library
-        stopWhenReady = false; elapsed = 0; meter.reset(); outcome = .none; keptRecording = false; notice = nil; asSaid = false
+        // What the dictation still being written says about itself is not for this one to clear.
+        stopWhenReady = false; elapsed = 0; meter.reset(); notice = nil
+        if runningMode == nil { outcome = .none; keptRecording = false; asSaid = false }
         startedByVoice = byVoice; heardSpeech = byVoice && speaking; lastSpeech = Date()
         setPhase(.authorizing)
-        activeTask = Task {
+        recordingTask = Task {
             let asked = AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
             let granted = await AVCaptureDevice.requestAccess(for: .audio)
-            guard operation == id, !Task.isCancelled else { reset(); return }
+            guard operation == id else { return }
+            guard !Task.isCancelled else { resetRecording(); return }
             refreshPermissions()
-            guard granted else { notify("Enable Microphone for Verb in System Settings → Privacy & Security."); status = "Microphone access is off"; outcome = .failed; reset(); return }
+            guard granted else { notify("Enable Microphone for Verb in System Settings → Privacy & Security."); status = "Microphone access is off"; outcome = .failed; resetRecording(); return }
             // The keys came up while macOS asked for the microphone: the first time, that is no cancel.
             if stopWhenReady {
                 if asked { status = "Microphone allowed. Hold the dictation keys and speak."; outcome = .hint } else { status = "Recording cancelled"; outcome = .cancelled }
-                reset(); return
+                resetRecording(); return
             }
             let audioName = id.uuidString + ".wav"
             let record = DictationRecord(id: id, appName: target?.appName ?? "Verb", bundleID: target?.bundleID ?? "", language: settings.language.rawValue, engine: settings.speechProvider == .onDevice ? settings.localModel : settings.speechModel, mode: mode, audioName: audioName, startedByVoice: byVoice && withPhrase ? true : nil)
@@ -946,17 +1009,22 @@ struct SheetWriting: Equatable {
             let result = recorder.stop(); record.duration = result.duration; record.voiced = result.voiced; record.handsFree = handsFree ? true : nil
             recordingProblem = result.problem
             if let silent = silentMicrophone {
-                try discard(record); status = silent; outcome = .failed; notify(silent); reset(); return
+                try discard(record); status = silent; outcome = .failed; notify(silent); resetRecording(); return
             }
             // A second or more of perfect silence: the microphone is muted or not the one you speak into.
             if result.duration >= 1, result.peak < 0.0005 {
                 try discard(record); status = (recorder.inputName.isEmpty ? "The microphone" : recorder.inputName) + " heard nothing. Check the microphone in Settings."
-                outcome = .hint; reset(); return
+                outcome = .hint; resetRecording(); return
             }
             // Nothing to hear: a moment's press, or quieter than −60 dBFS. Anything louder goes to
             // the speech engine, so a whisper or a quick “Sì” is written down.
-            if result.duration < 0.25 || result.peak < 0.001 { try discard(record); status = "No speech detected"; outcome = .empty; reset(); return }
-            activeRecord = record; run(record, id: id, target: activeTarget, selectedText: activeTarget?.selection)
+            if result.duration < 0.25 || result.peak < 0.001 { try discard(record); status = "No speech detected"; outcome = .empty; resetRecording(); return }
+            activeRecord = record
+            let pending = PendingRun(record: record, target: activeTarget, selectedText: activeTarget?.selection, session: captureSession(for: record))
+            submit(pending)
+            // A dictation leaves what it needs with the run, so the next one can be said at once;
+            // a voice edit or a request keeps its session until its answer is in.
+            if record.mode == .dictation { resetRecording() } else { endRecordingPhase() }
         } catch { captureFailed(error) }
     }
     private func captureFailed(_ error: Error) {
@@ -967,7 +1035,7 @@ struct SheetWriting: Equatable {
         }
         keptRecording = activeRecord?.mode == .dictation && (activeRecord?.audioName.flatMap { paths.audioURL($0) }.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
         status = "Recording failed"; outcome = .failed
-        reloadHistory(); notify(error.localizedDescription); reset()
+        reloadHistory(); notify(error.localizedDescription); resetRecording()
     }
     /// Escape cancels, a recording longer than half a minute after a second press. A dictation
     /// cancelled while it is written can be restored, as one cancelled while it records.
@@ -980,20 +1048,23 @@ struct SheetWriting: Equatable {
         }
         cancel()
     }
+    /// Cancels what is on screen: the recording when there is one, otherwise the writing under way.
+    /// The dictations waiting behind it go on.
     func cancel() {
         guard busy else { return }
         disarm?.cancel(); cancelArmed = false
         timer?.invalidate(); timer = nil
+        if recordingPhase == .authorizing { recordingTask?.cancel(); resetRecording(); return }
         if phase == .recording {
             let result = recorder.stop()
             if let record = activeRecord {
                 // What was said can still be written down for a few seconds: Restore.
                 if record.mode == .dictation, result.duration >= 0.4, result.voiced >= 0.12 {
                     var kept = record; kept.duration = result.duration; kept.handsFree = handsFree ? true : nil
-                    keepForRestore(kept)
+                    keepForRestore(kept, target: activeTarget, settings: sessionSettings ?? settings, library: sessionLibrary ?? library, terms: sessionTerms, code: sessionCode)
                 } else { do { try discard(record) } catch { notify(error.localizedDescription) } }
             }
-            status = "Recording cancelled"; outcome = .cancelled; reset()
+            status = "Recording cancelled"; outcome = .cancelled; resetRecording()
         } else { setPhase(.cancelling); activeTask?.cancel() }
     }
     /// In an editor or a terminal, finds the open project and reads it in the background if
@@ -1013,9 +1084,9 @@ struct SheetWriting: Equatable {
             await keep(index)
         }
     }
-    private func keepForRestore(_ record: DictationRecord) {
+    private func keepForRestore(_ record: DictationRecord, target: TextTarget?, settings: Settings, library: Library, terms: [String], code: (root: String?, paths: Bool)?) {
         dropRestorable()
-        restorable = CancelledDictation(record: record, target: activeTarget, settings: sessionSettings ?? settings, library: sessionLibrary ?? library, terms: sessionTerms, code: sessionCode)
+        restorable = CancelledDictation(record: record, target: target, settings: settings, library: library, terms: terms, code: code)
         logActivity("Dictation cancelled", level: .decide, dictation: record.id)
         let id = record.id
         restoreExpiry = Task { [weak self] in
@@ -1058,14 +1129,46 @@ struct SheetWriting: Equatable {
         if let name = record.audioName, let url = paths.audioURL(name), FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
         reloadHistory()
     }
+    /// Writes down a recording made or chosen just now: the session it needs is the model's own.
     private func run(_ initial: DictationRecord, id: UUID, target: TextTarget?, selectedText: String? = nil) {
-        let snapshot = sessionSettings ?? settings, words = sessionLibrary ?? library, terms = sessionTerms, code = sessionCode, site = sessionSite
-        let held = holdPaste, problem = recordingProblem
-        let early = ahead?.id == initial.id ? ahead : nil
+        submit(PendingRun(record: initial, target: target, selectedText: selectedText, session: captureSession(for: initial)))
+    }
+    /// What the dictation being said needs once it is written, taken from the model's own state.
+    private func captureSession(for record: DictationRecord) -> RunSession {
+        let early = ahead?.id == record.id ? ahead : nil
         ahead = nil
+        return RunSession(settings: sessionSettings ?? settings, library: sessionLibrary ?? library, terms: sessionTerms, code: sessionCode, site: sessionSite,
+                          held: holdPaste, problem: recordingProblem, handsFree: handsFree, early: early)
+    }
+    /// A recording starts to be written at once, or waits for the ones said before it.
+    private func submit(_ pending: PendingRun) {
+        switch queue.submit(pending.record.id) {
+        case .runs: start(pending)
+        case .waits: waiting[pending.record.id] = pending
+        // Unreachable while the keys refuse a dictation beyond the third in line; the recording is in History all the same.
+        case .refused: notify("Too many dictations are waiting. Retry this one from History.")
+        }
+    }
+    /// The writing of one dictation has ended: the next in line starts, or everything goes quiet.
+    private func ended(_ id: UUID) {
+        guard queue.running == id else { return }
+        let next = queue.finish(id)
+        runningRecordID = nil; runningMode = nil
+        activeTask = nil; rewrite = nil
+        // The next one says its own ending: one that fails after one that failed is still news.
+        if let next, let pending = waiting.removeValue(forKey: next) { outcome = .none; start(pending); return }
+        if recordingPhase == .idle { reset() } else { endRunPhase() }
+        // A recording cancelled while this one was written still waits for Restore: that is what to say, not this ending.
+        if restorable != nil, outcome != .failed { status = "Recording cancelled"; outcome = .cancelled }
+    }
+    private func start(_ pending: PendingRun) {
+        let initial = pending.record, id = initial.id, target = pending.target, selectedText = pending.selectedText, session = pending.session
+        let snapshot = session.settings, words = session.library, terms = session.terms, code = session.code, site = session.site
+        let held = session.held, problem = session.problem, early = session.early, handsFree = session.handsFree
+        runningRecordID = id; runningMode = initial.mode
         let hints = words.vocabulary + terms.filter { term in !words.vocabulary.contains { $0.word == term } }.map { VocabularyEntry(word: $0) }
         if initial.mode == .command { rewrite = .voiceEdit }
-        asSaid = false; cancelArmed = false
+        asSaid = false
         setPhase(.transcribing)
         // A retried entry that had been written down stays as it was if the retry fails, and isn't counted twice.
         let wasCompleted = initial.status == .completed
@@ -1074,7 +1177,7 @@ struct SheetWriting: Equatable {
             var record = initial
             let started = Date()
             var editedSelection: String?, copiedSelection: String?
-            defer { if operation == id { reset() }; reloadHistory() }
+            defer { ended(id); reloadHistory() }
             do {
                 record.status = .processing
                 record.engine = snapshot.speechProvider == .onDevice ? snapshot.localModel : snapshot.speechModel
@@ -1212,7 +1315,7 @@ struct SheetWriting: Equatable {
                     output = try protected.restore(output)
                 }
                 try Task.checkCancellation()
-                guard operation == id else { return }
+                guard queue.running == id else { return }
                 // A formatted snippet goes in as formatted text, and so do the writing model's lists where
                 // the app keeps formatting; in a chat they go in as plain words. History keeps the plain words.
                 let own = target?.pid == ProcessInfo.processInfo.processIdentifier
@@ -1258,7 +1361,7 @@ struct SheetWriting: Equatable {
                     else {
                         let entry = record.id, app = target?.appName ?? ""
                         record.delivery = snapshot.autoInsert ? try await inserter.insert(text, html: html, target: target, requireSelection: record.mode == .command, copied: copiedSelection,
-                                                                                       late: { self.pasteTakenLate(entry, app: app) }) : "Ready to copy"
+                                                                                       recording: { self.recordingPhase != .idle }, late: { self.pasteTakenLate(entry, app: app) }) : "Ready to copy"
                     }
                 }
                 if cursorBack > 0, record.delivery.hasPrefix("Paste sent"), let target { inserter.moveCursorBack(cursorBack, in: target) }
@@ -1270,7 +1373,11 @@ struct SheetWriting: Equatable {
                 // A retry from History writes there: its text is in the entry, and on the paste key.
                 status = record.delivery; outcome = record.delivery == TextInserter.retried ? .delivered : Outcome.of(delivery: record.delivery)
                 // Nowhere for it to go: the text waits in the overlay's box, with Copy.
-                if outcome == .copyOnly, record.mode == .dictation, !output.isEmpty { pasteBox = output; pasteCopied = false; answerArmed = true }
+                // While the next dictation is being said, the box waits: the overlay shows the recording, and the keys stay its own.
+                if outcome == .copyOnly, record.mode == .dictation, !output.isEmpty {
+                    if pasteBox != nil { logActivity("A dictation waiting in the box was replaced. It is in History.", level: .read) }
+                    pasteBox = output; pasteCopied = false; answerArmed = recordingPhase == .idle
+                }
                 if let warning { notify(warning) }
                 try finalizeStorage(&record, settings: snapshot)
                 if DictationStats.counts(record), !wasCompleted { stats.add(record); try? JSONStore.save(stats, to: paths.stats); noticeRecurringNames() }
@@ -1296,7 +1403,7 @@ struct SheetWriting: Equatable {
                 do { try finalizeStorage(&record, settings: snapshot) } catch { notify(error.localizedDescription) }
                 keptRecording = record.mode != .command && snapshot.retention != .none && record.audioName != nil
                 // Escape while it is written: the words stay in History, and Restore offers them for a few seconds.
-                if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept) }
+                if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept, target: target, settings: snapshot, library: words, terms: terms, code: code) }
                 status = cancelled ? (keptRecording ? "Cancelled · recording saved" : "Cancelled") : record.mode == .command ? "Couldn't apply the edit" : record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"; outcome = cancelled ? .cancelled : .failed
                 if !cancelled { notify(error.localizedDescription + (keptRecording ? " " + AppModel.savedForRetry : "")) }
             }
@@ -1309,7 +1416,7 @@ struct SheetWriting: Equatable {
     }
     /// Long work came a little further, as heard from the engine's own thread.
     nonisolated private func progressed(_ fraction: Double, operation id: UUID) {
-        Task { @MainActor () -> Void in if operation == id { workProgress = fraction } }
+        Task { @MainActor () -> Void in if queue.running == id { workProgress = fraction } }
     }
     private func cleanLongText(_ text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, custom: String? = nil) async throws -> String {
         // Bound context and output size for long dictations: parts of about 600 words, cut where
@@ -1362,19 +1469,28 @@ struct SheetWriting: Equatable {
         }
         if snapshot.retention != .none { try store.save(record) }
     }
-    func reset() {
+    /// The recording, or what was set up for it, is over. The dictation being written, if any, goes on.
+    func resetRecording() {
         finishing = false; holdPaste = nil; recordingProblem = nil; silentMicrophone = nil
         stopLivePreview(); liveTask?.cancel(); liveTask = nil; liveText = ""; liveTentative = ""
-        timer?.invalidate(); timer = nil; activeTask = nil; operation = nil; activeRecord = nil; activeTarget = nil; sessionSettings = nil; sessionLibrary = nil; meter.reset(); handsFree = false; rewrite = nil
+        timer?.invalidate(); timer = nil; recordingTask = nil; operation = nil; activeRecord = nil; activeTarget = nil; sessionSettings = nil; sessionLibrary = nil; meter.reset(); handsFree = false
         // What was read from the field belongs to this dictation only.
         sessionTerms = []; sessionCode = nil; pressedWhileBusy = false
         // A session that ended before it recorded, as when microphone access was refused, lets go of the microphone too.
         recorder.release(); preparedPosition = nil
-        setPhase(.idle)
+        endRecordingPhase()
         if let from = dictationInMeeting, case .recording(let started) = meeting { meetingDictations.append(from...max(from, Date().timeIntervalSince(started) + 1)) }
         dictationInMeeting = nil
         ahead?.cancel(); ahead = nil; silenceLeft = nil; sessionSite = nil
+        // A box that waited while it was said shows now, and its keys are the box's again.
+        if pasteBox != nil, !pasteCopied { answerArmed = true }
         scheduleIdleUnload()
+    }
+    /// Everything is over: the recording and the writing, as when a voice edit, a request or a paste ends.
+    func reset() {
+        activeTask = nil; rewrite = nil
+        resetRecording()
+        setPhase(.idle)
     }
     /// After a while without dictating, the models leave memory. The speech model stays while
     /// Verb listens for its name, which needs it.
@@ -1500,13 +1616,13 @@ struct SheetWriting: Equatable {
         timer?.invalidate(); timer = nil; stopLivePreview()
         _ = recorder.stop()
         if let record = activeRecord { try? discard(record) }
-        outcome = .none; reset()
+        outcome = .none; resetRecording()
     }
     func abandonUnspokenVoiceEdit() { if activeMode == .command { abandonUnspoken() } }
     /// Opens the microphone as the dictation keys go down, so the words said during the short wait
     /// before the dictation starts are kept.
-    private func prepareMicrophone() {
-        guard !busy, microphoneGranted, settings.speechProvider != .onDevice || speechInstalled else { return }
+    private func prepareMicrophone(_ mode: CaptureMode) {
+        guard !busy || canStartWhileWriting(mode), microphoneGranted, settings.speechProvider != .onDevice || speechInstalled else { return }
         recorder.prepare(deviceID: settings.microphoneID)
         preparedPosition = recorder.position
     }
