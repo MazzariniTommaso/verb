@@ -188,7 +188,7 @@ extension IslandGeometry {
 /// How much an event asks of you, from L0 to L4. The level alone decides how long the overlay
 /// keeps it, whether a pointer over it holds it, whether it is kept in Activity and whether it
 /// becomes a notification, so no event picks its own timing.
-public enum EventLevel: Int, CaseIterable, Comparable, Sendable {
+public enum EventLevel: Int, CaseIterable, Comparable, Codable, Sendable {
     /// The result is the proof: text that went in.
     case silent
     /// A symbol and a value: copied, pasted, a word learned.

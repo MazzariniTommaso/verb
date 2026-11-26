@@ -289,7 +289,9 @@ struct SheetWriting: Equatable {
     private var codeProjects: [String: CodeProject] = [:]
     /// The project of the editor or terminal being dictated into, and whether mentions take paths (terminals do).
     private var sessionCode: (root: String?, paths: Bool)?
-    @Published var outcome: Outcome = .none
+    @Published var outcome: Outcome = .none { didSet { if outcome != oldValue { logEnding() } } }
+    /// What the overlay said that a glance could miss (Activity), kept in `activity.json`.
+    private(set) var activity = ActivityLog()
     /// Whether the dictation that just failed or was cancelled left a recording History can retry.
     @Published var keptRecording = false
     /// The dictation keys went down while the last dictation was still being written: nothing
@@ -481,6 +483,7 @@ struct SheetWriting: Equatable {
         // The first time, the totals start from what History still holds.
         if FileManager.default.fileExists(atPath: paths.stats.path) { stats = (try? JSONStore.load(DictationStats.self, from: paths.stats, fallback: DictationStats())) ?? DictationStats(history: history) }
         else { stats = DictationStats(history: history); try? JSONStore.save(stats, to: paths.stats) }
+        activity = (try? JSONStore.load(ActivityLog.self, from: paths.activity, fallback: ActivityLog())) ?? ActivityLog()
         speechInstalled = speech.installed(settings.localModel)
         harnessCatalogs = (try? JSONStore.load([String: HarnessCatalog].self, from: paths.root.appendingPathComponent("harness-catalogs.json"), fallback: [:])) ?? [:]
         initialized = true
@@ -651,7 +654,22 @@ struct SheetWriting: Equatable {
         guard now != blockedShown else { return }
         blockedShown = now
         flashOutcome?()
-        if now != nil { SystemNotice.post(blockedSentence(lang) ?? "") }
+        if now != nil {
+            logActivity(blockedSentence(Lang(language: .english)) ?? "", level: .blocking)
+            SystemNotice.post(blockedSentence(lang) ?? "")
+        }
+    }
+    /// Adds an event to Activity, if its level is kept there. The renderer and the checks run no
+    /// services and write nothing.
+    func logActivity(_ message: String, level: EventLevel, dictation: UUID? = nil) {
+        guard services else { return }
+        activity.add(message, level: level, dictation: dictation)
+        try? JSONStore.save(activity, to: paths.activity)
+    }
+    /// How a dictation ended, when its level asks to be kept: a sentence to read, or a failure.
+    private func logEnding() {
+        var facts = OverlayFacts(); facts.ending = endingFact
+        logActivity(status, level: EventLevel.of(facts), dictation: activeRecord?.id)
     }
     func requestMicrophone() { Task { _ = await AVCaptureDevice.requestAccess(for: .audio); refreshPermissions() } }
     func requestAccessibility() {
@@ -660,6 +678,7 @@ struct SheetWriting: Equatable {
     }
     func notify(_ message: String) {
         notice = message
+        logActivity(message, level: .read)
         Announcer.say(lang.message(message))
         guard !windowInView() else { return }
         unread.removeAll { $0 == message }
@@ -999,6 +1018,7 @@ struct SheetWriting: Equatable {
     private func keepForRestore(_ record: DictationRecord) {
         dropRestorable()
         restorable = CancelledDictation(record: record, target: activeTarget, settings: sessionSettings ?? settings, library: sessionLibrary ?? library, terms: sessionTerms, code: sessionCode)
+        logActivity("Dictation cancelled", level: .decide, dictation: record.id)
         let id = record.id
         restoreExpiry = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(CancelledDictation.window * 1_000_000_000))

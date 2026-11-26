@@ -23,17 +23,7 @@ extension AppModel {
         facts.silenceLeft = phase == .recording ? silenceLeft : nil
         facts.armedCancel = cancelArmed && phase == .recording
         facts.waitBusy = pressedWhileBusy
-        switch outcome {
-        case .none: facts.ending = .none
-        case .delivered: facts.ending = asSaid ? .asSaid : pastedLast ? .pasted : .delivered
-        case .copied: facts.ending = .copied
-        case .copyOnly: facts.ending = .notPasted
-        case .failed: facts.ending = .failed
-        case .cancelled: facts.ending = .cancelled
-        case .empty: facts.ending = .empty
-        case .hint: facts.ending = .hint
-        case .learned: facts.ending = .learned
-        }
+        facts.ending = endingFact
         // Once the island has gone back to rest, how the last dictation ended has been said.
         if overlayResting, phase == .idle { facts.ending = .none }
         facts.restorable = canRestore
@@ -52,6 +42,21 @@ extension AppModel {
         facts.hovering = hovering
         facts.messageFresh = fresh
         return facts
+    }
+
+    /// How the last dictation or action ended, as the overlay reads it.
+    var endingFact: OverlayFacts.Ending {
+        switch outcome {
+        case .none: .none
+        case .delivered: asSaid ? .asSaid : pastedLast ? .pasted : .delivered
+        case .copied: .copied
+        case .copyOnly: .notPasted
+        case .failed: .failed
+        case .cancelled: .cancelled
+        case .empty: .empty
+        case .hint: .hint
+        case .learned: .learned
+        }
     }
 
     /// What stops dictation, in one sentence, for the overlay and its notification.

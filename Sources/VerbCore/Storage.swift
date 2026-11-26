@@ -8,6 +8,7 @@ public struct DataPaths: Sendable {
     public var settings: URL { root.appendingPathComponent("settings.json") }
     public var library: URL { root.appendingPathComponent("library.json") }
     public var stats: URL { root.appendingPathComponent("stats.json") }
+    public var activity: URL { root.appendingPathComponent("activity.json") }
     public init(root: URL? = nil) throws {
         self.root = root ?? DataPaths.defaultRoot()
         for dir in [self.root, audio, models] {

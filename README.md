@@ -353,6 +353,7 @@ Everything lives in `~/Library/Application Support/Verb/`. The folder, and every
 | `history.sqlite` | Dictation history and recovery journal. It keeps 30 days by default, adjustable from 24 hours to forever, or not kept at all. A shorter setting, or turning audio off, says how much it would delete and asks first. |
 | `Audio/` | Recordings for playback and retry. They expire after 14 days, or sooner under the history setting. With audio off, only a dictation that failed keeps its recording, for Retry. |
 | `settings.json` · `library.json` · `stats.json` | Preferences · dictionary, snippets and transforms · totals |
+| `activity.json` | The last 200 events from the past 30 days that were to read, to decide or blocking: a sentence and the id of its dictation, never dictated text. |
 | `Notes/` · `Meetings/` | Markdown notes · meeting recordings, which expire like the others and are kept only if you keep audio |
 | `Models/MLX/` · `WriterModels/` | Downloaded speech weights · Verb's own Ollama models |
 | `harness-catalogs.json` | Cached CLI model catalogs. It holds no tokens and no email. |

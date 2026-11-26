@@ -36,6 +36,7 @@ enum Italian {
     }
     private static let patterns: [(String, String)] = [
         (#"^Paste sent to (.+)$"#, "Incollata in $1"),
+        (#"^(.+) is blocking the keys$"#, "$1 blocca i tasti"),
         (#"^The speech model is still downloading \((\d+)%\)\.$"#, "Il modello vocale si sta ancora scaricando ($1%)."),
         (#"^(\d+) dictations were cut short when Verb last closed\. Retry them from History\.$"#, "$1 dettature si sono interrotte quando Verb si è chiuso. Riprovale dalla Cronologia."),
         (#"^This model needs (.+) free, and the disk has (.+)\. Free some space first\.$"#, "Questo modello ha bisogno di $1 liberi, e il disco ne ha $2. Libera un po’ di spazio prima."),
@@ -85,6 +86,10 @@ enum Italian {
     ]
 
     private static let exact: [String: String] = [
+        "Keys off: Accessibility isn’t allowed": "Tasti spenti: Accessibilità non consentita",
+        "Verb can’t hear: allow the microphone": "Verb non sente: consenti il microfono",
+        "Another app is blocking the keys": "Un’altra app blocca i tasti",
+        "Dictation cancelled": "Dettatura annullata",
         // The clean-up check
         "Kept your words: the writing model answered the dictation instead of tidying it.": "Restano le tue parole: il modello di scrittura ha risposto alla dettatura invece di rifinirla.",
         "Kept your words: the writing model changed a number.": "Restano le tue parole: il modello di scrittura aveva cambiato un numero.",
