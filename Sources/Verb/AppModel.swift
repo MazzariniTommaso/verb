@@ -322,8 +322,6 @@ struct SheetWriting: Equatable {
     @Published var meetingProgress: Double?
     private var disarm: Task<Void, Never>?
     /// Waiting for the writing model on the dictation under way, which Escape or the deadline ends.
-    private var polishWait: PolishWait?
-    private var polishSkipped = false
     /// A writing model that just failed rests for three minutes, so the dictations meanwhile
     /// don't each wait for it to fail again. Choosing another one ends the rest.
     private var writerRest: (until: Date, writer: String)?
@@ -862,6 +860,8 @@ struct SheetWriting: Equatable {
         if answer != nil, !followUp { answer = nil; answerTarget = nil; answerArmed = false; conversation = [] }
         // Only the ask keys themselves take questions alone; the edit keys turned into a request still act and write.
         askingOnly = requested == .ask
+        // A dictation waiting in the box is already in History: Activity says so.
+        if pasteBox != nil { logActivity("A dictation waiting in the box was replaced. It is in History.", level: .read) }
         pasteBox = nil; pasteCopied = false; pastedLast = false
         meetingOffer = nil
         sessionSite = mode == .command ? nil : SiteReader.site(of: target)
@@ -969,11 +969,9 @@ struct SheetWriting: Equatable {
         status = "Recording failed"; outcome = .failed
         reloadHistory(); notify(error.localizedDescription); reset()
     }
-    /// Escape. While you speak it cancels, a recording longer than half a minute after a second
-    /// press. While the writing model works on a dictation, the words go in as said, and a second
-    /// press cancels.
+    /// Escape cancels, a recording longer than half a minute after a second press. A dictation
+    /// cancelled while it is written can be restored, as one cancelled while it records.
     func escape() {
-        if phase == .polishing, rewrite == nil, let polishWait, !polishSkipped { polishSkipped = true; polishWait.end(); return }
         if phase == .recording, elapsed >= 30, !cancelArmed {
             cancelArmed = true
             disarm?.cancel()
@@ -1033,7 +1031,8 @@ struct SheetWriting: Equatable {
     private func dropRestorable() {
         restoreExpiry?.cancel(); restoreExpiry = nil
         if var record = restorable?.record {
-            if record.duration >= CancelledDictation.kept, let settings = restorable?.settings {
+            // Words already heard stay in History, whatever its length.
+            if record.duration >= CancelledDictation.kept || !record.rawText.isEmpty, let settings = restorable?.settings {
                 record.status = .cancelled; record.error = "Cancelled. Retry it from History."
                 do { try finalizeStorage(&record, settings: settings); reloadHistory() } catch { notify(error.localizedDescription) }
             } else { try? discard(record) }
@@ -1047,6 +1046,9 @@ struct SheetWriting: Equatable {
         operation = kept.record.id; activeRecord = kept.record; activeTarget = kept.target
         // Remote processing turned off in the meantime stays off for it too.
         var restored = kept.settings; restored.allowRemoteProcessing = kept.settings.allowRemoteProcessing && settings.allowRemoteProcessing
+        // Cancelled while the writing model worked: what was heard goes in as said, without waiting for it again.
+        // shortcut: the recording is read again, as the transcript is not kept apart; keep it with the record to skip that.
+        if !kept.record.rawText.isEmpty { restored.cleanupProvider = .off }
         sessionSettings = restored; sessionLibrary = kept.library; sessionTerms = kept.terms; sessionCode = kept.code
         startedByVoice = kept.record.startedByVoice == true; outcome = .none; keptRecording = false
         run(kept.record, id: kept.record.id, target: kept.target)
@@ -1184,10 +1186,9 @@ struct SheetWriting: Equatable {
                             return try await self.cleanLongText(text, style: style, vocabulary: vocabulary, settings: snapshot, custom: custom)
                         }
                         // A model that doesn't answer in time, or that Escape skips, gives way to the words as said.
-                        let wait = PolishWait(); polishWait = wait; polishSkipped = false
+                        let wait = PolishWait()
                         let answer = await withTaskCancellationHandler { await wait.wait(for: polish, seconds: snapshot.cleanupProvider.deadline(words: text.split(whereSeparator: \.isWhitespace).count)) }
                                                                      onCancel: { polish.cancel(); Task { @MainActor in wait.end() } }
-                        polishWait = nil
                         if answer == nil { polish.cancel() }
                         try Task.checkCancellation()
                         do {
@@ -1200,10 +1201,8 @@ struct SheetWriting: Equatable {
                             }
                         } catch {
                             output = protected.text; asSaid = true
-                            if !polishSkipped {
-                                writerRest = (Date().addingTimeInterval(180), snapshot.writerIdentity)
-                                warning = answer == nil ? AppModel.writerTooSlow : "AI cleanup unavailable. Kept your original transcript. " + error.localizedDescription + " " + AppModel.writerResting
-                            }
+                            writerRest = (Date().addingTimeInterval(180), snapshot.writerIdentity)
+                            warning = answer == nil ? AppModel.writerTooSlow : "AI cleanup unavailable. Kept your original transcript. " + error.localizedDescription + " " + AppModel.writerResting
                         }
                     }
                     // As above, the spellings taught for the phrases stay out of the words.
@@ -1296,6 +1295,8 @@ struct SheetWriting: Equatable {
                 if !record.rawText.isEmpty, record.mode != .command { record.text = record.rawText; latestText = record.rawText; latestOriginal = record.rawText }
                 do { try finalizeStorage(&record, settings: snapshot) } catch { notify(error.localizedDescription) }
                 keptRecording = record.mode != .command && snapshot.retention != .none && record.audioName != nil
+                // Escape while it is written: the words stay in History, and Restore offers them for a few seconds.
+                if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept) }
                 status = cancelled ? (keptRecording ? "Cancelled · recording saved" : "Cancelled") : record.mode == .command ? "Couldn't apply the edit" : record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"; outcome = cancelled ? .cancelled : .failed
                 if !cancelled { notify(error.localizedDescription + (keptRecording ? " " + AppModel.savedForRetry : "")) }
             }

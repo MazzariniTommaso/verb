@@ -90,6 +90,7 @@ enum Italian {
         "Verb can’t hear: allow the microphone": "Verb non sente: consenti il microfono",
         "Another app is blocking the keys": "Un’altra app blocca i tasti",
         "Dictation cancelled": "Dettatura annullata",
+        "A dictation waiting in the box was replaced. It is in History.": "Una dettatura nel riquadro è stata sostituita. È nella Cronologia.",
         // The clean-up check
         "Kept your words: the writing model answered the dictation instead of tidying it.": "Restano le tue parole: il modello di scrittura ha risposto alla dettatura invece di rifinirla.",
         "Kept your words: the writing model changed a number.": "Restano le tue parole: il modello di scrittura aveva cambiato un numero.",
