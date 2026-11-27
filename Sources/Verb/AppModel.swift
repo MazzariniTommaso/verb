@@ -1497,7 +1497,8 @@ struct SheetWriting: Equatable {
         // What was read from the field belongs to this dictation only.
         sessionTerms = []; sessionCode = nil; pressedWhileBusy = false
         // A session that ended before it recorded, as when microphone access was refused, lets go of the microphone too.
-        recorder.release(); preparedPosition = nil
+        // Not while keys for the next dictation wait to start: the microphone was opened for them.
+        if !hotkeys.isPending { recorder.release(); preparedPosition = nil }
         endRecordingPhase()
         if let from = dictationInMeeting, case .recording(let started) = meeting { meetingDictations.append(from...max(from, Date().timeIntervalSince(started) + 1)) }
         dictationInMeeting = nil

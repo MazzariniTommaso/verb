@@ -76,6 +76,8 @@ import VerbCore
     /// A modifiers-only binding that is down but has not started yet: it may still turn out to
     /// be the start of another shortcut, such as ⌃⌥← or fn + Delete.
     private var pending: (mode: CaptureMode, task: Task<Void, Never>)?
+    /// Keys are down and waiting to start: the microphone opened for them must stay open.
+    var isPending: Bool { pending != nil }
     /// The modifiers-only binding that is running.
     private var held: CaptureMode?
     /// The binding with a key that is down, between its press and its release.
@@ -250,15 +252,16 @@ import VerbCore
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .flagsChanged { return modifiersChanged(KeyModifiers(event.flags), key: key) }
         let down = type == .keyDown, repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-        // Escape cancels whatever Verb is doing, if it is Verb's (see EscapeRule).
+        // Escape cancels whatever Verb is doing, if it is Verb's (see EscapeRule). The callbacks below
+        // run after this answer: the tap waits 60 ms for it, and a slower one lets the key through.
         if key == 53, down, EscapeRule.takes(modifiers: KeyModifiers(event.flags), recording: isRecording?() == true, writing: isWriting?() == true) {
-            cancelPending(); onCancel?(); return true
+            cancelPending(); later { $0.onCancel?() }; return true
         }
         if down { lone?.spoiled = true }
         // The answer card: Return uses it and Escape closes it, if they are the next keys pressed.
         if down, !repeated, isAnswerArmed?() == true, !dictationDown {
-            if [36, 76, 53].contains(key), event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty { onAnswerKey?(key); return true }
-            onAnyOtherKey?()
+            if [36, 76, 53].contains(key), event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty { later { $0.onAnswerKey?(key) }; return true }
+            later { $0.onAnyOtherKey?() }
         }
         // Space with the dictation keys held turns the dictation hands-free. Once it is, the
         // same Space does nothing: plain Space finishes.
@@ -266,22 +269,26 @@ import VerbCore
             // Keys whose release was lost are not held: Space is Space again.
             if held != nil, let mode = held, let keys = chord(mode), !Self.down(keys) { held = nil; onUp?() }
             else {
-                if down, !repeated, isHandsFreeActive?() != true { cancelPending(); onHandsFree?() }
+                if down, !repeated, isHandsFreeActive?() != true { cancelPending(); later { $0.onHandsFree?() } }
                 return true
             }
         }
         let modified = !event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn]).isEmpty
         let decision = spaceStop.handle(keyCode: key, down: down, modified: modified, repeated: repeated, active: isHandsFreeActive?() == true)
-        if decision.finish { onStopHandsFree?() }
+        if decision.finish { later { $0.onStopHandsFree?() } }
         if decision.consume { return true }
         // Another key before a modifiers-only binding started: those modifiers were for a
         // shortcut, not for Verb. Once it has started, the dictation goes too if nothing was said yet.
-        if down, pending != nil { cancelPending() } else if down, !repeated, held != nil { onOtherKey?() }
+        if down, pending != nil { cancelPending() } else if down, !repeated, held != nil { later { $0.onOtherKey?() } }
         if down {
             typing.typed(event)
             if Date().timeIntervalSince(lastLongTyping) > 30, typing.recentCount >= 120 { lastLongTyping = Date(); onTypedLong?(typing.recentCount) }
         }
         return false
+    }
+    /// Runs what a key sets off once the tap has its answer, in the order the keys came.
+    private func later(_ action: @escaping @MainActor (Hotkeys) -> Void) {
+        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { if let self { action(self) } } }
     }
     /// A click anywhere.
     fileprivate func clicked() { typing.forget(); onAnyOtherKey?() }
