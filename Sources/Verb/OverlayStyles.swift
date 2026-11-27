@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 import VerbCore
 
-// The overlay in its styles. The notch style hangs from the top of the screen; the others sit at
-// the bottom, above the Dock, and open upward. All of them show the same scene: on their row only
-// symbols, numbers and keys, and words only once they open.
+// The overlay in its two positions. At the top it hangs from the notch, or sits below the menu bar;
+// at the bottom it stands above the Dock and opens upward. Both show the same scene: on their row
+// only symbols, numbers and keys, and words only once they open.
 
 /// Whether the pointer is over the overlay. The panel never becomes key, where SwiftUI's own
 /// hover tracking can't be relied on, so the host view follows the pointer and says so here.
@@ -34,13 +34,13 @@ final class OverlayHostingView<Content: View>: NSHostingView<Content> {
     override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); hover?.inside = false }
 }
 
-/// The overlay in the style chosen in Settings, at its own size: the panel fits around it.
+/// The overlay in the position chosen in Settings, at its own size: the panel fits around it.
 struct OverlayView: View {
     @EnvironmentObject var model: AppModel
     let meter: LevelMeter
     var body: some View {
         Group {
-            if model.settings.overlayStyle == .notch { NotchOverlay(meter: meter) } else { CapsuleOverlay(meter: meter) }
+            if model.settings.overlayPosition == .top { NotchOverlay(meter: meter) } else { CapsuleOverlay(meter: meter) }
         }
         .fixedSize()
         .environment(\.lang, model.lang)
@@ -63,14 +63,14 @@ struct OverlayRoot: View {
             .onPreferenceChange(OverlaySizeKey.self) { resized($0) }
             // The notch style hangs from the top while the panel catches up with its size; the
             // others keep their bottom edge, and grow upward.
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.settings.overlayStyle == .notch ? .top : .bottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.settings.overlayPosition == .top ? .top : .bottom)
     }
 }
 
 // MARK: - At the bottom of the screen
 
-/// The styles at the bottom: Classic, Pill, Voice, Dot and Bar. They differ only in their row
-/// while you speak; everything else is a symbol in a capsule, and words open it upward.
+/// The overlay at the bottom: a capsule above the Dock with the red dot, the voice and the time
+/// while you speak. Anything else is a symbol in the same capsule, and words open it upward.
 struct CapsuleOverlay: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var hover: OverlayHover
@@ -78,11 +78,11 @@ struct CapsuleOverlay: View {
     @State private var fresh = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        let t = model.lang, style = model.settings.overlayStyle
+        let t = model.lang
         let scene = OverlayScene.of(model.overlayFacts(hovering: hover.inside, fresh: fresh))
         Group {
-            if scene.isOpen { open(scene, style).accessibilityElement(children: .contain).accessibilityLabel("Verb") }
-            else if !scene.isEmpty { closed(scene, style).compactAccessibility(model, t) }
+            if scene.isOpen { open(scene).accessibilityElement(children: .contain).accessibilityLabel("Verb") }
+            else if !scene.isEmpty { closed(scene).compactAccessibility(model, t) }
             else { Color.clear.frame(width: 1, height: 1) }
         }
         .modifier(MessageFreshness(fresh: $fresh))
@@ -92,34 +92,32 @@ struct CapsuleOverlay: View {
     private var recording: Bool { model.phase == .recording || model.phase == .authorizing }
     /// Stop shows under the pointer, and always without Accessibility, when Space and Escape can't finish.
     private var stopShown: Bool { hover.inside || model.keysCantFinish }
+    /// The capsule's height, closed and on the row of the open overlay.
+    static let height: CGFloat = 36
 
-    @ViewBuilder private func closed(_ scene: OverlayScene, _ style: OverlayStyle) -> some View {
+    @ViewBuilder private func closed(_ scene: OverlayScene) -> some View {
         if recording, scene.lead == .recording || scene.lead == .editing {
-            row(scene, style, open: false)
-        } else if style == .dot {
-            ZStack { if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) } }
-                .frame(width: 40, height: 40)
-                .overlaySurface(Circle())
+            row(scene, open: false)
         } else {
             HStack(spacing: Space.sm) {
                 if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
                 TrailContent(trail: scene.trail)
             }
             .padding(.horizontal, scene.trail == .none ? 0 : 12)
-            .frame(minWidth: Self.height(style) + 8, minHeight: Self.height(style))
-            .overlaySurface(style == .bar ? AnyInsettableShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous)) : AnyInsettableShape(Capsule()))
+            .frame(minWidth: Self.height + 8, minHeight: Self.height)
+            .overlaySurface(Capsule())
         }
     }
 
     /// Open: one shape that grows upward, the words on top and the row at the bottom, still.
-    private func open(_ scene: OverlayScene, _ style: OverlayStyle) -> some View {
+    private func open(_ scene: OverlayScene) -> some View {
         let box = scene.body == .paste || scene.body == .answer
         return VStack(spacing: 0) {
             OverlayBody(body_: scene.body)
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, Space.xs)
                 .frame(maxWidth: .infinity, maxHeight: box ? .infinity : nil, alignment: .topLeading)
             Group {
-                if recording, scene.lead == .recording || scene.lead == .editing, scene.body != .answer { row(scene, style, open: true) }
+                if recording, scene.lead == .recording || scene.lead == .editing, scene.body != .answer { row(scene, open: true) }
                 else {
                     HStack(spacing: Space.sm) {
                         if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
@@ -129,101 +127,27 @@ struct CapsuleOverlay: View {
                     .padding(.leading, 18).padding(.trailing, scene.trail == .none ? 18 : 8)
                 }
             }
-            .frame(height: style == .classic ? 44 : 36)
+            .frame(height: Self.height)
         }
         .frame(width: Sizing.overlayOpenWidth, height: box ? Sizing.overlayBoxHeight : nil)
         .overlaySurface(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
     }
 
-    /// The row while you speak, in each style's own way.
-    @ViewBuilder private func row(_ scene: OverlayScene, _ style: OverlayStyle, open: Bool) -> some View {
+    /// The row while you speak: the dot, the voice and the time, with Stop under the pointer.
+    @ViewBuilder private func row(_ scene: OverlayScene, open: Bool) -> some View {
         let t = model.lang
-        let finish = OverlayControl(kind: .stop, size: style == .classic ? 28 : 22, label: t("Finish. Esc cancels.", "Termina. Esc annulla.")) { model.finish() }
         let countdown: Int? = { if case .countdown(let seconds) = scene.trail { return seconds }; return nil }()
-        switch style {
-        case .classic:
-            HStack(spacing: 10) {
-                lead(scene)
-                VoiceDotsView(meter: meter, color: Palette.textPrimary)
-                if model.soundLowered { SoundLoweredMark() }
-                Spacer(minLength: Space.sm)
-                if let countdown { CountdownRing(seconds: countdown) } else { time }
-                OverlayKeycap(label: finishKey(t))
-                finish
-            }
-            .padding(.leading, 18).padding(.trailing, 8)
-            .frame(minWidth: open ? nil : 214)
-            .frame(height: 44)
-            .modifier(Surfaced(on: !open, shape: Capsule()))
-        case .pill, .notch:
-            HStack(spacing: Space.sm) {
-                lead(scene)
-                VoiceDotsView(meter: meter, color: Palette.textPrimary)
-                if open { Spacer(minLength: 0); if let countdown { CountdownRing(seconds: countdown) } }
-                if open || stopShown { finish }
-            }
-            .padding(.leading, 14).padding(.trailing, open || stopShown ? 7 : 14)
-            .frame(height: 36)
-            .modifier(Surfaced(on: !open, shape: Capsule()))
-        case .ink:
-            HStack(spacing: Space.sm) {
-                if open { Spacer(minLength: 0) }
-                VoiceDotsView(meter: meter, color: Palette.accent, scale: 0.9)
-                if open { Spacer(minLength: 0); if let countdown { CountdownRing(seconds: countdown) } }
-                if open || stopShown { finish }
-            }
-            .padding(.leading, 12).padding(.trailing, open || stopShown ? 4 : 12)
-            .frame(height: open ? 36 : 30)
-            .modifier(Surfaced(on: !open, shape: Capsule()))
-        case .dot:
-            if open {
-                HStack(spacing: Space.sm) {
-                    Spacer(minLength: 0)
-                    VoiceDotsView(meter: meter, color: Palette.textPrimary, scale: 0.85)
-                    Spacer(minLength: 0)
-                    if let countdown { CountdownRing(seconds: countdown) }
-                    finish
-                }
-                .padding(.horizontal, 7).frame(height: 36)
-            } else {
-                Button { model.finish() } label: {
-                    ZStack {
-                        if hover.inside { RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Palette.textPrimary).frame(width: 11, height: 11) }
-                        else { VoiceDotsView(meter: meter, color: Palette.textPrimary, scale: 0.75) }
-                    }
-                    .frame(width: 40, height: 40).contentShape(Circle())
-                }
-                .buttonStyle(PlainPressStyle())
-                .overlaySurface(Circle())
-                .help(t("Finish. Esc cancels.", "Termina. Esc annulla."))
-            }
-        case .bar:
-            HStack(spacing: Space.sm) {
-                BreathingDot(meter: meter, color: Palette.accent, size: 7)
-                Text(durationLabel(model.elapsed)).font(Typeface.text(TypeSize.caption)).monospacedDigit().foregroundStyle(model.lastMinute ? Palette.warning : Palette.textSecondary)
-                VoiceDotsView(meter: meter, color: Palette.textPrimary, scale: 0.8)
-                if open { Spacer(minLength: 0); if let countdown { CountdownRing(seconds: countdown) } }
-                if open || stopShown { finish }
-            }
-            .padding(.leading, 10).padding(.trailing, open || stopShown ? 4 : 10)
-            .frame(height: open ? 36 : 30)
-            .modifier(Surfaced(on: !open, shape: RoundedRectangle(cornerRadius: Radius.md, style: .continuous)))
+        HStack(spacing: Space.sm) {
+            if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
+            VoiceDotsView(meter: meter, color: Palette.textPrimary)
+            if open { Spacer(minLength: 0) }
+            if let countdown { CountdownRing(seconds: countdown) }
+            else { Text(durationLabel(model.elapsed)).font(Typeface.text(TypeSize.body)).monospacedDigit().foregroundStyle(model.lastMinute ? Palette.warning : Palette.textPrimary) }
+            if open || stopShown { OverlayControl(kind: .stop, label: t("Finish. Esc cancels.", "Termina. Esc annulla.")) { model.finish() } }
         }
-    }
-
-    @ViewBuilder private func lead(_ scene: OverlayScene) -> some View {
-        if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
-    }
-    private var time: some View {
-        Text(durationLabel(model.elapsed)).font(Typeface.text(TypeSize.body)).monospacedDigit().foregroundStyle(model.lastMinute ? Palette.warning : Palette.textPrimary)
-    }
-    /// The key that finishes: Space once hands-free, otherwise the dictation key to let go.
-    private func finishKey(_ t: Lang) -> String {
-        if model.handsFree { return t("space", "spazio") }
-        return model.settings.keyOptions.dictation.map { t.keys($0.label) } ?? t("space", "spazio")
-    }
-    static func height(_ style: OverlayStyle) -> CGFloat {
-        switch style { case .classic: 44; case .dot: 40; case .ink, .bar: 30; case .pill, .notch: 36 }
+        .padding(.leading, 14).padding(.trailing, open || stopShown ? 7 : 14)
+        .frame(height: Self.height)
+        .modifier(Surfaced(on: !open, shape: Capsule()))
     }
 }
 
@@ -234,18 +158,6 @@ private struct Surfaced<S: InsettableShape>: ViewModifier {
     func body(content: Content) -> some View {
         if on { content.overlaySurface(shape) } else { content }
     }
-}
-
-/// Any rounded shape, for a capsule or the Bar's rectangle.
-struct AnyInsettableShape: InsettableShape {
-    private let path: @Sendable (CGRect) -> Path
-    private let inset: @Sendable (CGFloat) -> AnyInsettableShape
-    init<S: InsettableShape>(_ shape: S) {
-        path = { shape.path(in: $0) }
-        inset = { AnyInsettableShape(shape.inset(by: $0)) }
-    }
-    func path(in rect: CGRect) -> Path { path(rect) }
-    func inset(by amount: CGFloat) -> AnyInsettableShape { inset(amount) }
 }
 
 extension View {
@@ -259,16 +171,6 @@ extension View {
             .accessibilityAction(named: t("Finish dictation", "Termina la dettatura")) { model.finish() }
             .accessibilityAction(named: t("Cancel dictation", "Annulla la dettatura")) { model.cancel() }
             .accessibilityAction(named: t("Restore the cancelled dictation", "Ripristina la dettatura annullata")) { model.restoreCancelled() }
-    }
-}
-
-/// The Mac's sound is down while you speak, because of Verb: it comes back when you stop.
-struct SoundLoweredMark: View {
-    @Environment(\.lang) private var t
-    var body: some View {
-        Image(systemName: "speaker.wave.1.fill").font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.textTertiary)
-            .help(t("Sound turned down while you speak", "Audio abbassato mentre parli"))
-            .accessibilityLabel(t("Sound turned down while you speak", "Audio abbassato mentre parli"))
     }
 }
 

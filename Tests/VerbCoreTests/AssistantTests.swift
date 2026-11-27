@@ -173,10 +173,10 @@ final class PlaceStyleTests: XCTestCase {
     func testOlderSettingsDecodeWithTheNewDefaults() throws {
         let data = try JSONEncoder().encode(Settings())
         var object = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-        for key in ["categories", "instructions", "silence", "notchDrop", "detectMeetings", "meetingKind", "meetingKinds", "askScreen", "formatPaste", "coaching"] { object.removeValue(forKey: key) }
+        for key in ["categories", "instructions", "silence", "detectMeetings", "meetingKind", "meetingKinds", "askScreen", "formatPaste", "coaching"] { object.removeValue(forKey: key) }
         let settings = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertEqual(settings.handsFreeSilence, 0)
-        XCTAssertTrue(settings.meetingDetection && settings.notchAtRest && settings.askReadsScreen && settings.formatForApp)
+        XCTAssertTrue(settings.meetingDetection && settings.askReadsScreen && settings.formatForApp)
         XCTAssertEqual(settings.meetingTemplate, MeetingTemplate.general)
         XCTAssertEqual(settings.categoryStyles[.email], .formal)
         XCTAssertEqual(settings.personalInstructions, "")

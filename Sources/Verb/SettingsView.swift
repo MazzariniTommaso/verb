@@ -161,17 +161,10 @@ struct SettingsView: View {
             }
             .help(t("The last three seconds are counted down in the overlay: speak and it goes on.", "Gli ultimi tre secondi sono contati nella capsula: parla e continua."))
             Hairline()
-            SettingRow(title: t("Overlay", "Capsula"), detail: model.settings.overlayStyle.detail(t)) {
-                VerbPicker(title: t("Overlay", "Capsula"), selection: $model.settings.overlayStyle, options: OverlayStyle.allCases.map { ($0, $0.title(t)) })
-                    .frame(width: 160)
+            SettingRow(title: t("Overlay", "Capsula"), detail: model.settings.overlayPosition.detail(t)) {
+                Segmented(title: t("Overlay", "Capsula"), values: OverlayPosition.allCases, selection: $model.settings.overlayPosition, label: { $0.title(t) }).fixedSize()
             }
-            .help(model.settings.overlayStyle == .classic ? "" : (model.keysCantFinish ? t("Without Accessibility its stop and cancel buttons stay in sight.", "Senza Accessibilità i pulsanti per terminare e annullare restano visibili.") : t("Space finishes and Escape cancels, as always.", "Spazio termina ed Esc annulla, come sempre.")))
-            if model.settings.overlayStyle == .notch {
-                Hairline()
-                SwitchRow(title: t("Stay at the notch between dictations", "Resta al notch tra una dettatura e l’altra"),
-                          detail: t("Point at it to see how to start, click it to dictate hands-free. A meeting shows beside it.", "Passaci sopra per vedere come iniziare, cliccalo per dettare a mani libere. Una riunione si vede accanto."),
-                          isOn: $model.settings.notchAtRest)
-            }
+            .help(model.keysCantFinish ? t("Without Accessibility its stop and cancel buttons stay in sight.", "Senza Accessibilità i pulsanti per terminare e annullare restano visibili.") : t("Space finishes and Escape cancels, as always.", "Spazio termina ed Esc annulla, come sempre."))
         }
     }
 

@@ -106,8 +106,6 @@ import VerbCore
         menu.addItem(.separator())
         let appearance = add(menu, t("Appearance", "Aspetto"), symbol: "circle.lefthalf.filled", nil)
         appearance.submenu = choices(Appearance.allCases, current: model.settings.interfaceOptions.appearance, title: { $0.title(t) }, action: #selector(chooseAppearance(_:)))
-        let overlayStyle = add(menu, t("Overlay", "Capsula"), symbol: "capsule", nil)
-        overlayStyle.submenu = choices(OverlayStyle.allCases, current: model.settings.overlayStyle, title: { $0.title(t) }, action: #selector(chooseOverlay(_:)))
         let language = add(menu, t("Language", "Lingua"), symbol: "globe", nil)
         language.submenu = choices(InterfaceLanguage.allCases, current: model.settings.interfaceOptions.language, title: { $0.nativeName }, action: #selector(chooseLanguage(_:)))
 
@@ -207,10 +205,6 @@ import VerbCore
     @objc private func chooseAppearance(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let value = Appearance(rawValue: raw) else { return }
         model.settings.interfaceOptions.appearance = value
-    }
-    @objc private func chooseOverlay(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let value = OverlayStyle(rawValue: raw) else { return }
-        model.settings.overlayStyle = value
     }
     @objc private func chooseLanguage(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let value = InterfaceLanguage(rawValue: raw) else { return }

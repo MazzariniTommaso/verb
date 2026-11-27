@@ -126,30 +126,25 @@ import VerbEngine
                     model.meter.preview((0..<600).map { index in let x = Double(index) / 10; return Float(max(0, sin(x * 0.32) * 0.55 + sin(x * 1.7) * 0.2 + 0.25)) })
                     model.phase = .recording; model.handsFree = true; model.elapsed = 12
                     try save("page-home-recording", MainView().modifier(WindowChrome()), width: 1080, height: 780)
-                    // The overlay at the bottom in each style: speaking, under the pointer, open with
-                    // the words, at work and done. The made-up speech is held at one moment.
-                    let chosen = model.settings.overlayStyle
+                    // The overlay at the bottom: speaking, under the pointer, open with the words, at work and
+                    // done. The made-up speech is held at one moment.
+                    let chosen = model.settings.overlayPosition
                     let said = t("Let’s meet on Wednesday at three.", "Ci vediamo mercoledì alle tre."), saying = t("I’ll bring the slides", "Porto io le slide")
-                    for style in OverlayStyle.allCases where style != .notch {
-                        model.settings.overlayStyle = style
-                        model.phase = .recording; model.handsFree = true; model.elapsed = 12; model.outcome = .none
-                        try save("overlay-\(style.rawValue)-recording", OverlayBackdrop(), width: 460, height: 120)
-                        try save("overlay-\(style.rawValue)-pointer", OverlayBackdrop(pointer: true), width: 460, height: 120)
-                        model.liveText = said; model.liveTentative = saying
-                        try save("overlay-\(style.rawValue)-words", OverlayBackdrop(), width: 520, height: 180)
-                        model.liveText = ""; model.liveTentative = ""
-                        model.phase = .polishing
-                        try save("overlay-\(style.rawValue)-working", OverlayBackdrop(), width: 460, height: 120)
-                        model.phase = .idle; model.outcome = .delivered; model.status = "Paste sent to Mail"
-                        try save("overlay-\(style.rawValue)-done", OverlayBackdrop(), width: 460, height: 120)
-                    }
-                    model.settings.overlayStyle = .pill
+                    model.settings.overlayPosition = .bottom
+                    model.phase = .recording; model.handsFree = true; model.elapsed = 12; model.outcome = .none
+                    try save("overlay-bottom-recording", OverlayBackdrop(), width: 460, height: 120)
+                    try save("overlay-bottom-pointer", OverlayBackdrop(pointer: true), width: 460, height: 120)
+                    model.liveText = said; model.liveTentative = saying
+                    try save("overlay-bottom-words", OverlayBackdrop(), width: 520, height: 180)
+                    model.liveText = ""; model.liveTentative = ""
+                    model.phase = .polishing
+                    try save("overlay-bottom-working", OverlayBackdrop(), width: 460, height: 120)
+                    model.phase = .idle; model.outcome = .delivered; model.status = "Paste sent to Mail"
+                    try save("overlay-bottom-done", OverlayBackdrop(), width: 460, height: 120)
                     model.phase = .recording; model.outcome = .none
                     // Over real content: a dark editor and a white page.
                     try save("overlay-recording-over-editor", OverlayBackdrop(ground: .editor), width: 460, height: 120)
                     try save("overlay-recording-over-page", OverlayBackdrop(ground: .page), width: 460, height: 120)
-                    // Every style side by side, to choose one.
-                    if wanted("overlay-board") { try board(model, t, dark: dark, to: directory.appendingPathComponent("overlay-board-\(suffix).png")); count += 1 }
 
                     // What the overlay says once it opens, the same in every style: at the bottom with
                     // the Pill, and at the top on a MacBook's notch, on a display with neither notch
@@ -160,10 +155,10 @@ import VerbEngine
                         try save("overlay-\(state.name)", OverlayBackdrop(pointer: state.pointer), width: 560, height: state.height + 40)
                         Snapshots.calm(model)
                     }
-                    model.settings.overlayStyle = .notch
+                    model.settings.overlayPosition = .top
                     for (screen, tag) in [(Snapshots.laptop, ""), (Snapshots.display, "-plain"), (Snapshots.displayWithBar, "-bar")] {
                         func island(_ name: String, height: CGFloat, pointer: Bool = false, near: Bool = false, room: CGFloat? = nil) throws {
-                            try save("overlay-notch-\(name)\(tag)", NotchBackdrop(screen: screen, hover: Snapshots.island(screen, pointer: pointer, near: near, room: room)), width: 600, height: height)
+                            try save("overlay-top-\(name)\(tag)", NotchBackdrop(screen: screen, hover: Snapshots.island(screen, pointer: pointer, near: near, room: room)), width: 600, height: height)
                         }
                         // At rest: the notch alone; without one, the tab as the pointer comes near.
                         model.phase = .idle; model.outcome = .none; model.overlayResting = true
@@ -197,7 +192,7 @@ import VerbEngine
                             Snapshots.calm(model)
                         }
                     }
-                    model.settings.overlayStyle = chosen
+                    model.settings.overlayPosition = chosen
                     model.phase = .idle; model.outcome = .delivered; model.status = "Ready when you are"; model.meter.reset()
 
                     // Sheets and the menu header.
@@ -376,35 +371,6 @@ import VerbEngine
         model.blockedPreview = nil; model.keysBlockedBy = nil
     }
 
-    /// The styles at the bottom in the states that matter, side by side.
-    private static func board(_ model: AppModel, _ t: Lang, dark: Bool, to url: URL) throws {
-        let saved = model.settings.overlayStyle
-        defer { model.settings.overlayStyle = saved; calm(model) }
-        let recording: () -> Void = { calm(model); model.phase = .recording; model.handsFree = true; model.startedByVoice = false; model.elapsed = 12 }
-        let states: [(title: String, pointer: Bool, apply: () -> Void)] = [
-            (t("Recording", "In registrazione"), false, recording),
-            (t("Pointer over it", "Con il puntatore"), true, recording),
-            (t("Working", "In elaborazione"), false, { calm(model); model.phase = .transcribing }),
-            (t("Voice edit", "Modifica a voce"), false, { calm(model); model.phase = .polishing; model.rewrite = .voiceEdit }),
-            (t("Done", "Fatto"), false, { calm(model); model.rewrite = nil; model.outcome = .delivered }),
-            (t("Copied", "Copiata"), false, { calm(model); model.outcome = .copied }),
-            (t("No speech", "Nessuna voce"), false, { calm(model); model.outcome = .empty; model.status = "No speech detected" }),
-        ]
-        func cell(_ pointer: Bool) throws -> NSImage {
-            try image(OverlayView(meter: model.meter).environmentObject(model).environmentObject(pointer ? pointerHover : quietHover)
-                        .environment(\.lang, t).environment(\.locale, t.locale), dark: dark)
-        }
-        var rows: [BoardRow] = []
-        for style in OverlayStyle.allCases where style != .notch {
-            model.settings.overlayStyle = style
-            var cells: [NSImage] = []
-            for state in states { state.apply(); cells.append(try cell(state.pointer)) }
-            rows.append(BoardRow(title: style.title(t), detail: style.detail(t), cells: cells))
-        }
-        model.rewrite = nil
-        try renderFitted(OverlayBoard(columns: states.map(\.title), rows: rows, t: t), dark: dark, to: url)
-    }
-
     private static func image<V: View>(_ view: V, dark: Bool) throws -> NSImage {
         var result: NSImage?
         NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
@@ -549,50 +515,6 @@ private struct Lockup: View {
             VerbMark().fill(Palette.accent).frame(width: 162, height: 120)
             Text("Verb").font(Typeface.display(120, .medium)).tracking(-1.8).foregroundStyle(Palette.textPrimary)
         }
-    }
-}
-
-private struct BoardRow {
-    let title: String
-    let detail: String
-    let cells: [NSImage]
-}
-
-/// The comparison sheet for the overlay styles.
-private struct OverlayBoard: View {
-    let columns: [String]
-    let rows: [BoardRow]
-    let t: Lang
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.xxl) {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text(t("The overlay at the bottom, in five styles", "La capsula in basso, in cinque stili")).font(Typeface.display(TypeSize.title2)).foregroundStyle(Palette.textPrimary)
-                Text(t("Only symbols, numbers and keys on the row; words when it opens. In every style Space finishes and Escape cancels.", "Sulla riga solo simboli, numeri e tasti; le parole quando si apre. In ogni stile Spazio termina ed Esc annulla."))
-                    .font(Typeface.text(TypeSize.body)).foregroundStyle(Palette.textSecondary)
-            }
-            Grid(alignment: .leading, horizontalSpacing: Space.xxl, verticalSpacing: Space.xxl) {
-                GridRow {
-                    Color.clear.frame(width: 1, height: 1)
-                    ForEach(Array(columns.enumerated()), id: \.offset) { _, title in
-                        Text(title.uppercased()).font(Typeface.text(TypeSize.caption, .semibold)).tracking(Tracking.rubric).foregroundStyle(Palette.accent)
-                    }
-                }
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    GridRow(alignment: .center) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(row.title).font(Typeface.display(TypeSize.reading)).foregroundStyle(Palette.textPrimary)
-                            Text(row.detail).font(Typeface.text(TypeSize.caption)).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(width: 180, alignment: .leading)
-                        ForEach(Array(row.cells.enumerated()), id: \.offset) { _, cell in
-                            Image(nsImage: cell).shadow(color: Palette.shadow, radius: 10, y: 3)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(Space.huge)
-        .background(LinearGradient(colors: [Color(nsColor: .windowBackgroundColor), Color(nsColor: .underPageBackgroundColor)], startPoint: .top, endPoint: .bottom))
     }
 }
 

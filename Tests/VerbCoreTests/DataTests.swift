@@ -11,8 +11,21 @@ final class DataTests: XCTestCase {
     }
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
 
+    func testTheOverlayStylesOfEarlierSettingsBecomeTopOrBottom() throws {
+        for (stored, position): (String, OverlayPosition) in [("notch", .top), ("top", .top), ("classic", .bottom), ("pill", .bottom), ("ink", .bottom), ("voice", .bottom), ("dot", .bottom), ("bar", .bottom), ("bottom", .bottom), ("wave", .bottom)] {
+            var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings())) as! [String: Any]
+            json["overlay"] = stored; json["notchDrop"] = false
+            let loaded = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: json))
+            XCTAssertEqual(loaded.overlayPosition, position, stored)
+        }
+        XCTAssertEqual(Settings().overlayPosition, .bottom, "a profile that never chose")
+        var saved = Settings(); saved.overlayPosition = .top
+        let again = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(saved))
+        XCTAssertEqual(again.overlayPosition, .top)
+    }
+
     func testSettingsWithAValueThisBuildDoesntKnowKeepEverythingElse() throws {
-        var saved = Settings(); saved.language = .it; saved.retention = .week; saved.overlayStyle = .dot
+        var saved = Settings(); saved.language = .it; saved.retention = .week; saved.overlayPosition = .top
         var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as! [String: Any]
         json["overlay"] = "wave"
         json["cleanupProvider"] = "somewhere-new"
@@ -21,7 +34,7 @@ final class DataTests: XCTestCase {
         try JSONSerialization.data(withJSONObject: json).write(to: url)
         let loaded = try JSONStore.load(Settings.self, from: url, fallback: Settings())
         XCTAssertEqual(loaded.language, .it); XCTAssertEqual(loaded.retention, .week)
-        XCTAssertEqual(loaded.overlayStyle, Settings().overlayStyle)
+        XCTAssertEqual(loaded.overlayPosition, Settings().overlayPosition)
         XCTAssertEqual(loaded.cleanupProvider, Settings().cleanupProvider)
         XCTAssertEqual(loaded.keepAudio, Settings().keepAudio)
         // The file as it was stays beside it.

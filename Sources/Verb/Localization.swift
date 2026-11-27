@@ -125,25 +125,17 @@ extension CleanupProvider {
         }
     }
 }
-extension OverlayStyle {
+extension OverlayPosition {
     func title(_ t: Lang) -> String {
         switch self {
-        case .classic: return t("Classic", "Classica")
-        case .pill: return t("Pill", "Pillola")
-        case .ink: return t("Voice", "Voce")
-        case .dot: return t("Dot", "Punto")
-        case .bar: return t("Bar", "Barra")
-        case .notch: return t("Notch", "Notch")
+        case .top: return t("Top", "In alto")
+        case .bottom: return t("Bottom", "In basso")
         }
     }
     func detail(_ t: Lang) -> String {
         switch self {
-        case .classic: return t("The red dot, your voice, the time, the key to finish and Stop.", "Il punto rosso, la voce, il tempo, il tasto per finire e Ferma.")
-        case .pill: return t("The red dot and your voice. Stop appears when you point at it.", "Il punto rosso e la voce. Ferma compare quando ci passi sopra.")
-        case .ink: return t("Your voice alone, as four dots that stretch as you speak.", "Solo la voce, quattro punti che si allungano mentre parli.")
-        case .dot: return t("One circle with your voice inside it. The smallest.", "Un cerchio con la voce dentro. Il più piccolo.")
-        case .bar: return t("The red dot, the time and your voice, on one slim line.", "Il punto rosso, il tempo e la voce, su una riga sottile.")
-        case .notch: return t("A black island at the notch: symbols beside it, your words below it.", "Un’isola nera al notch: simboli accanto, le parole sotto.")
+        case .top: return t("Under the notch, or a capsule below the menu bar on a screen without one.", "Sotto il notch, o una capsula sotto la barra dei menu su uno schermo che non ce l’ha.")
+        case .bottom: return t("A capsule above the Dock, with the time. It stays where it is.", "Una capsula sopra il Dock, con il tempo. Resta dov’è.")
         }
     }
 }

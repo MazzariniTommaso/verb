@@ -137,21 +137,19 @@ public enum CleanupPolicy: String, Codable, CaseIterable, Identifiable, Sendable
         }
     }
 }
-/// How the overlay looks while Verb records and works.
-public enum OverlayStyle: String, Codable, CaseIterable, Identifiable, Sendable {
-    /// The full capsule: the red dot, the voice, the time, the key to finish and a stop button.
-    case classic
-    /// A small pill: the red dot and the voice.
-    case pill
-    /// The voice alone, its dots in the accent colour; called Voice in the interface.
-    case ink
-    /// One circle with the voice inside it, the smallest.
-    case dot
-    /// A slim bar with the red dot, the time and the voice.
-    case bar
-    /// A black island at the notch: symbols beside it, words below it.
-    case notch
+/// Where the overlay stands while Verb records and works: at the top of the screen, or at the bottom.
+public enum OverlayPosition: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// Under the notch where the screen has one, as a capsule below the menu bar where it has none.
+    case top
+    /// A capsule above the Dock.
+    case bottom
     public var id: String { rawValue }
+    /// Settings written when the overlay had styles keep working: the notch is the top, and every
+    /// other style, or one this build doesn't know, is the bottom.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = raw == "notch" || raw == "top" ? .top : .bottom
+    }
 }
 public enum Retention: Int, Codable, CaseIterable, Identifiable, Sendable {
     case none = 0, day = 1, week = 7, month = 30, forever = -1
@@ -481,9 +479,9 @@ public struct Settings: Codable, Equatable, Sendable {
         get { voice ?? VoicePreferences() }
         set { voice = newValue }
     }
-    public var overlay: OverlayStyle?
-    public var overlayStyle: OverlayStyle {
-        get { overlay ?? .pill }
+    public var overlay: OverlayPosition?
+    public var overlayPosition: OverlayPosition {
+        get { overlay ?? .bottom }
         set { overlay = newValue }
     }
     /// Without it, the keys are fn, ⌃⌥, ⌃⌘C, ⌃⌘V and ⌃⌥N.
@@ -566,13 +564,6 @@ public struct Settings: Codable, Equatable, Sendable {
     public var handsFreeSilence: Int {
         get { silence ?? 0 }
         set { silence = newValue }
-    }
-    /// With the notch style, the island stays at the notch between dictations: pointed at, it says
-    /// how to start, and a click on it dictates.
-    public var notchDrop: Bool?
-    public var notchAtRest: Bool {
-        get { notchDrop ?? true }
-        set { notchDrop = newValue }
     }
     /// The window's sidebar with its icons alone, as you left it. It changes only when you ask.
     public var sidebarIcons: Bool?

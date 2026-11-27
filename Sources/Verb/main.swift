@@ -90,7 +90,7 @@ import VerbCore
         overlay = panel
 
         // The notch style stays at the top between dictations; any other style hides.
-        styleWatch = model.$settings.map { "\($0.overlayStyle.rawValue)|\($0.notchAtRest)" }.removeDuplicates().sink { [weak self] _ in DispatchQueue.main.async { self?.placeOverlayAgain() } }
+        styleWatch = model.$settings.map { $0.overlayPosition.rawValue }.removeDuplicates().sink { [weak self] _ in DispatchQueue.main.async { self?.placeOverlayAgain() } }
 
         let menuBar = MenuBarController(model: model)
         menuBar.showWindow = { [weak self] in self?.showMainWindow() }
@@ -262,7 +262,7 @@ import VerbCore
             }
         } else {
             // The island waiting at the top of another screen comes to the one under the pointer.
-            if model?.settings.overlayStyle == .notch, let screen = pointerScreen, screen.frame != overlay.screen?.frame { placeOverlay(on: screen) }
+            if model?.settings.overlayPosition == .top, let screen = pointerScreen, screen.frame != overlay.screen?.frame { placeOverlay(on: screen) }
             NSAnimationContext.runAnimationGroup { context in context.duration = Motion.fast; overlay.animator().alphaValue = 1 }
         }
     }
@@ -297,7 +297,7 @@ import VerbCore
     /// the Dock otherwise. The notch style draws on black in both themes and stands over the menu bar.
     private func placeOverlay(on screen: NSScreen?) {
         guard let overlay, let screen else { return }
-        let notch = model?.settings.overlayStyle == .notch
+        let notch = model?.settings.overlayPosition == .top
         overlay.level = notch ? .statusBar : .floating
         overlay.hasShadow = !notch
         overlay.isMovableByWindowBackground = !notch
@@ -357,7 +357,7 @@ import VerbCore
         guard let overlay, size.width >= 1, size.height >= 1 else { return }
         let frame = overlay.frame
         if abs(frame.width - size.width) > 0.5 || abs(frame.height - size.height) > 0.5 {
-            let y = model?.settings.overlayStyle == .notch ? frame.maxY - size.height : frame.minY
+            let y = model?.settings.overlayPosition == .top ? frame.maxY - size.height : frame.minY
             overlay.setFrame(NSRect(x: (frame.midX - size.width / 2).rounded(), y: y, width: size.width, height: size.height), display: true)
             overlay.invalidateShadow()
         }

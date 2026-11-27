@@ -18,7 +18,7 @@ public enum Diagnostics {
         }
         lines += [
             "refine: \(settings.cleanupPolicy.rawValue), style \(settings.style.rawValue), \(settings.appStyles.count) app styles",
-            "overlay: \(settings.overlayStyle.rawValue), live words \(settings.livePreview ? "on" : "off")",
+            "overlay: \(settings.overlayPosition.rawValue), live words \(settings.livePreview ? "on" : "off")",
             "microphone: " + (settings.microphoneID.isEmpty ? "automatic" + (settings.preferBuiltInMic ? ", Mac first" : ", headphones first") : "chosen"),
             "voice: wake \(settings.voiceOptions.wakeWord ? "on" : "off"), stop commands \(settings.voiceOptions.stopCommands ? "on" : "off")",
             "keys: dictation \(settings.keyOptions.dictation?.label ?? "none"), command \(settings.keyOptions.voiceEdit?.label ?? "none")",
