@@ -245,6 +245,7 @@ public struct KeyBinding: Codable, Hashable, Sendable {
         guard let keyCode else { return [] }
         let known: [(KeyModifiers, UInt32, [String])] = [
             ([.shift, .command], 8, ["Chrome", "Finder", "TextEdit", "Xcode"]),
+            ([.shift, .command], 9, ["Chrome", "Slack", "Notion", "Google Docs"]),
             ([.control, .command], 9, ["Word", "Excel"]),
             ([.option, .command], 9, ["Finder"]),
             ([.shift, .option, .command], 9, ["Mail", "Notes", "Pages"]),

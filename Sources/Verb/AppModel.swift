@@ -301,6 +301,10 @@ struct SheetWriting: Equatable {
     /// Where the answer can go, and whether Return and Escape act on the card: until another key or a click.
     var answerTarget: TextTarget?
     var answerArmed = false
+    /// Whether a key or a click has come since the box or the card appeared.
+    var cardKeys = ArmedKeys()
+    /// The keys held for the dictation, voice edit or request being recorded.
+    private var heldKeys: KeyBinding?
     var answerTask: Task<Void, Never>?
     /// Names and terms read from the field when the dictation began.
     private var sessionTerms: [String] = []
@@ -594,7 +598,7 @@ struct SheetWriting: Equatable {
             if self.pasteBox != nil { if key == 53 { self.closePasteBox() } else { self.copyPasteBox() }; return }
             if key == 53 { self.closeAnswer() } else { self.useAnswer() }
         }
-        hotkeys.onAnyOtherKey = { [weak self] in self?.answerArmed = false }
+        hotkeys.onAnyOtherKey = { [weak self] in self?.cardKeys.inputCame(); self?.answerArmed = false }
         recorder.onOpened = { [weak self] id, name, seconds in self?.microphoneOpened(id: id, name: name, seconds: seconds) }
         // Someone who has dictated for a while is past the first days: no hints for beginners.
         if settings.coaching?.firstRun == nil { settings.coachingState.firstRun = stats.dictations > 20 ? .distantPast : Date() }
@@ -927,6 +931,7 @@ struct SheetWriting: Equatable {
         if answer != nil, !followUp { answer = nil; answerTarget = nil; answerArmed = false; conversation = [] }
         // Only the ask keys themselves take questions alone; the edit keys turned into a request still act and write.
         askingOnly = requested == .ask
+        heldKeys = requested == .dictation ? settings.keyOptions.dictation : requested == .command ? settings.keyOptions.voiceEdit : settings.keyOptions.ask
         // A dictation waiting in the box is already in History: Activity says so.
         if pasteBox != nil { logActivity("A dictation waiting in the box was replaced. It is in History.", level: .read) }
         pasteBox = nil; pasteCopied = false; pastedLast = false
@@ -1396,7 +1401,7 @@ struct SheetWriting: Equatable {
                 // While the next dictation is being said, the box waits: the overlay shows the recording, and the keys stay its own.
                 if outcome == .copyOnly, record.mode == .dictation, !output.isEmpty {
                     if pasteBox != nil { logActivity("A dictation waiting in the box was replaced. It is in History.", level: .read) }
-                    pasteBox = output; pasteCopied = false; answerArmed = recordingPhase == .idle
+                    pasteBox = output; pasteCopied = false; cardKeys.appeared(); answerArmed = recordingPhase == .idle
                 }
                 if let warning { notify(warning) }
                 try finalizeStorage(&record, settings: snapshot)
@@ -1408,7 +1413,7 @@ struct SheetWriting: Equatable {
                 let cancelled = Task.isCancelled
                 // A request's card says what went wrong, or goes with the request.
                 if record.mode == .ask, answer != nil {
-                    if cancelled { closeAnswer() } else { answer?.streaming = false; answer?.problem = error.localizedDescription; answerArmed = true }
+                    if cancelled { closeAnswer() } else { answer?.streaming = false; answer?.problem = error.localizedDescription; answerArmed = cardKeys.mayArm }
                 }
                 if wasCompleted {
                     // The entry keeps the text it had; only the reason the retry failed is shown.
@@ -1504,7 +1509,7 @@ struct SheetWriting: Equatable {
         dictationInMeeting = nil
         ahead?.cancel(); ahead = nil; silenceLeft = nil; sessionSite = nil
         // A box that waited while it was said shows now, and its keys are the box's again.
-        if pasteBox != nil, !pasteCopied { answerArmed = true }
+        if pasteBox != nil, !pasteCopied, cardKeys.mayArm { answerArmed = true }
         scheduleIdleUnload()
     }
     /// Everything is over: the recording and the writing, as when a voice edit, a request or a paste ends.
@@ -1633,7 +1638,7 @@ struct SheetWriting: Equatable {
     /// ⌃⌥ before a window manager's key or N. With nothing said yet, the dictation goes without a
     /// word in the overlay, a sound or a change of volume.
     func abandonUnspoken() {
-        guard phase == .recording, !handsFree, !startedByVoice, !heardSpeech, elapsed < (activeMode == .command ? 3 : 1.5) else { return }
+        guard phase == .recording, !handsFree, !startedByVoice, !heardSpeech, elapsed < UnspokenHold.window(for: heldKeys) else { return }
         timer?.invalidate(); timer = nil; stopLivePreview()
         _ = recorder.stop()
         if let record = activeRecord { try? discard(record) }
@@ -1656,7 +1661,7 @@ struct SheetWriting: Equatable {
     func applyTransform(_ index: Int) {
         // ⌃⌥ held a moment too long before the key has started a voice edit: nothing has been
         // said yet, so the transform wins.
-        if phase == .recording, activeMode == .command, !heardSpeech, elapsed < 3 { cancel() }
+        if phase == .recording, activeMode != .dictation, !heardSpeech, elapsed < UnspokenHold.window(for: heldKeys) { cancel() }
         guard !busy, library.transforms.indices.contains(index) else { return }
         if ownEditor != nil { transformNote(index); return }
         guard let target = TextTarget.capture(includeSelection: true) else { hint("Select some text first."); return }

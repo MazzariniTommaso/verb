@@ -40,6 +40,7 @@ final class InteractionTests: XCTestCase {
         XCTAssertNil(KeyBinding.controlCommandV.problem(hold: false))
         XCTAssertEqual(KeyBinding(modifiers: [.control, .command], keyCode: 3, label: "⌃ ⌘ F").problem(hold: false), .reserved, "full screen, in every app")
         XCTAssertEqual(KeyBinding.shiftCommandC.knownUsers, ["Chrome", "Finder", "TextEdit", "Xcode"])
+        XCTAssertEqual(KeyBinding(modifiers: [.shift, .command], keyCode: 9, label: "⇧ ⌘ V").knownUsers, ["Chrome", "Slack", "Notion", "Google Docs"], "Paste and Match Style")
         XCTAssertEqual(KeyBinding.controlCommandC.knownUsers, [])
         XCTAssertTrue(KeyBinding.controlOption.usesVoiceOverKeys)
         XCTAssertTrue(KeyBinding.controlOptionN.usesVoiceOverKeys)
@@ -146,5 +147,22 @@ final class InteractionTests: XCTestCase {
             XCTAssertTrue(model.files.contains { $0.name == "config.json" })
             XCTAssertTrue(model.files.filter { $0.name.hasSuffix(".safetensors") }.allSatisfy { $0.sha256?.count == 64 && $0.bytes > 0 })
         }
+    }
+
+    func testTheCardTakesReturnAndEscapeOnlyUntilTheUserHasMovedOn() {
+        var keys = ArmedKeys()
+        XCTAssertTrue(keys.mayArm)
+        keys.inputCame()
+        XCTAssertFalse(keys.mayArm, "a key came while the answer was still being written")
+        keys.appeared()
+        XCTAssertTrue(keys.mayArm, "a new card starts again")
+    }
+
+    func testTheWindowToAbandonKeysFollowsTheKeysPressedNotTheModeTheyBecame() {
+        XCTAssertEqual(UnspokenHold.window(for: .fn), 1.5)
+        XCTAssertEqual(UnspokenHold.window(for: .controlOption), 3, "⌃⌥, even when nothing selected makes it a request")
+        XCTAssertEqual(UnspokenHold.window(for: .optionCommand), 3)
+        XCTAssertEqual(UnspokenHold.window(for: .shiftCommandC), 1.5, "a binding with a key is not held")
+        XCTAssertEqual(UnspokenHold.window(for: nil), 1.5)
     }
 }

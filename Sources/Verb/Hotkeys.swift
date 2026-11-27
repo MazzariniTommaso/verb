@@ -259,8 +259,9 @@ import VerbCore
         }
         if down { lone?.spoiled = true }
         // The answer card: Return uses it and Escape closes it, if they are the next keys pressed.
-        if down, !repeated, isAnswerArmed?() == true, !dictationDown {
-            if [36, 76, 53].contains(key), event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty { later { $0.onAnswerKey?(key) }; return true }
+        // Any other key says the user has moved on, armed or not, so a card that arms later stays quiet.
+        if down, !repeated, !dictationDown {
+            if isAnswerArmed?() == true, [36, 76, 53].contains(key), event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty { later { $0.onAnswerKey?(key) }; return true }
             later { $0.onAnyOtherKey?() }
         }
         // Space with the dictation keys held turns the dictation hands-free. Once it is, the

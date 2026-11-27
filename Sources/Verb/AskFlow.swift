@@ -119,7 +119,7 @@ extension AppModel {
             Task { @MainActor in if let self, self.answer?.id == card { self.answer?.text = so } }
         })
         try Task.checkCancellation()
-        if answer?.id == card { answer?.text = text; answer?.streaming = false; answerArmed = true }
+        if answer?.id == card { answer?.text = text; answer?.streaming = false; answerArmed = cardKeys.mayArm }
         if askingOnly { conversation.append(Assistant.Turn(question: request, answer: text)) }
         latestText = text; latestOriginal = request
         record.text = text; record.status = .completed; record.delivery = "Answered"; record.processingSeconds = Date().timeIntervalSince(started)
@@ -149,7 +149,7 @@ extension AppModel {
 
     func showAnswer(_ card: AnswerCard) {
         answerTask?.cancel()
-        answer = card; answerArmed = !card.streaming
+        cardKeys.appeared(); answer = card; answerArmed = !card.streaming
         flashOutcome?()
     }
     /// Return in the card: the answer goes where the request was made, or, with no field, on the clipboard.
@@ -158,9 +158,10 @@ extension AppModel {
         if let first = card.files.first { NSWorkspace.shared.open(first); closeAnswer(); return }
         guard !card.text.isEmpty else { closeAnswer(); return }
         guard card.canInsert, let target = answerTarget else { copyAnswer(); return }
+        // Busy: the card stays, and Return works again once the writing is over.
+        guard !busy else { return }
         let paste = pasteForm(card.text, bundleID: target.bundleID, site: SiteReader.site(of: target), settings: settings)
         closeAnswer()
-        guard !busy else { return }
         setPhase(.inserting)
         activeTask = Task { [weak self] in
             guard let self else { return }
