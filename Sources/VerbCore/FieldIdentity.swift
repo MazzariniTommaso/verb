@@ -28,6 +28,18 @@ public enum FieldIdentity {
     }
 }
 
+extension FieldIdentity {
+    /// Whether a dictation that waited for another to be pasted takes the field as it is now.
+    /// Its target was read as the keys went down, and the paste before it moved the cursor: if the
+    /// same field of the same app, in the same window, is still in front, the cursor is where
+    /// this one belongs. Anywhere else the old target stays, and the usual check of the move applies.
+    public static func refreshesQueuedTarget(pastedSince: Bool, samePid: Bool, sameElement: Bool, title: String?, titleNow: String?) -> Bool {
+        guard pastedSince, samePid, sameElement else { return false }
+        let then = plainTitle(title), now = plainTitle(titleNow)
+        return then == nil || now == nil || then == now
+    }
+}
+
 /// What an app said about the text it copied.
 public enum CopiedText {
     /// VS Code, Cursor and their kin copy the whole line when nothing is selected, and say so in

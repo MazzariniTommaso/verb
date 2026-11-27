@@ -56,6 +56,8 @@ struct PendingRun {
     let target: TextTarget?
     let selectedText: String?
     let session: RunSession
+    /// How many dictations had been pasted when the target was read, to know if one went in since.
+    var pastesAtTarget: Int? = nil
 }
 /// Says something to VoiceOver at once, whatever has the focus: how a dictation ended, a
 /// problem, a copy. The overlay never takes the focus, so this is how its news is heard.
@@ -433,6 +435,8 @@ struct SheetWriting: Equatable {
     private var operation: UUID?
     private var activeRecord: DictationRecord?
     private var activeTarget: TextTarget?
+    /// Dictations pasted so far, and how many there were when `activeTarget` was read.
+    private var pastes = 0, pastesAtTarget = 0
     private var sessionSettings: Settings?
     private var sessionLibrary: Library?
     private var recordingStarted: Date?
@@ -577,9 +581,10 @@ struct SheetWriting: Equatable {
         hotkeys.onCancel = { [weak self] in self?.escape() }
         hotkeys.onPaste = { [weak self] in self?.pasteLast() }
         hotkeys.onTransform = { [weak self] index in self?.applyTransform(index) }
-        // Escape is Verb's only while you speak and while the writing model works on a dictation:
+        // Escape is Verb's only while you speak and while a dictation is written in front of you:
         // otherwise it stays with the app, as in Vim or a dialog.
-        hotkeys.isRecording = { [weak self] in guard let self else { return false }; return self.phase == .recording || self.phase == .authorizing || self.phase == .transcribing || self.phase == .polishing }
+        hotkeys.isRecording = { [weak self] in guard let self else { return false }; return self.phase == .recording || self.phase == .authorizing }
+        hotkeys.isWriting = { [weak self] in guard let self else { return false }; return self.runningRecordID != nil && (self.phase == .transcribing || self.phase == .polishing) }
         hotkeys.onClash = { [weak self] message in self?.notify(message) }
         hotkeys.onLoneModifiers = { [weak self] modifiers, held in self?.lonePress(modifiers, held: held) }
         hotkeys.onTypedLong = { [weak self] count in self?.typedLong(count) }
@@ -931,7 +936,7 @@ struct SheetWriting: Equatable {
         sessionTerms = []; sessionCode = nil
         // A model sent away while idle comes back while you speak.
         if settings.speechProvider == .onDevice { let variant = settings.localModel; Task { [weak self] in try? await self?.speech.prepare(variant) } }
-        let id = UUID(); operation = id; activeTarget = target; sessionSettings = settings; sessionLibrary = library
+        let id = UUID(); operation = id; activeTarget = target; pastesAtTarget = pastes; sessionSettings = settings; sessionLibrary = library
         // What the dictation still being written says about itself is not for this one to clear.
         stopWhenReady = false; elapsed = 0; meter.reset(); notice = nil
         if runningMode == nil { outcome = .none; keptRecording = false; asSaid = false }
@@ -1022,7 +1027,7 @@ struct SheetWriting: Equatable {
             // the speech engine, so a whisper or a quick “Sì” is written down.
             if result.duration < 0.25 || result.peak < 0.001 { try discard(record); status = "No speech detected"; outcome = .empty; resetRecording(); return }
             activeRecord = record
-            let pending = PendingRun(record: record, target: activeTarget, selectedText: activeTarget?.selection, session: captureSession(for: record))
+            let pending = PendingRun(record: record, target: activeTarget, selectedText: activeTarget?.selection, session: captureSession(for: record), pastesAtTarget: pastesAtTarget)
             submit(pending)
             // A dictation leaves what it needs with the run, so the next one can be said at once;
             // a voice edit or a request keeps its session until its answer is in.
@@ -1165,8 +1170,17 @@ struct SheetWriting: Equatable {
         // A recording cancelled while this one was written still waits for Restore: that is what to say, not this ending.
         if restorable != nil, outcome != .failed { status = "Recording cancelled"; outcome = .cancelled }
     }
+    /// The target of a dictation said while another was still being written: the paste before it
+    /// moved the cursor, so a field still in front is read again, and any other stays as it was.
+    private func refreshed(_ pending: PendingRun) -> TextTarget? {
+        guard let old = pending.target, let seen = pending.pastesAtTarget, pending.record.mode == .dictation, let now = TextTarget.focusedNow(),
+              FieldIdentity.refreshesQueuedTarget(pastedSince: pastes > seen, samePid: now.pid == old.pid, sameElement: old.element.map { element in now.element.map { CFEqual(element, $0) } ?? false } ?? false,
+                                                  title: old.title, titleNow: now.element.flatMap { TextTarget.windowTitle($0, pid: now.pid) }),
+              let fresh = TextTarget.capture(), !fresh.secure else { return pending.target }
+        return fresh
+    }
     private func start(_ pending: PendingRun) {
-        let initial = pending.record, id = initial.id, target = pending.target, selectedText = pending.selectedText, session = pending.session
+        let initial = pending.record, id = initial.id, target = refreshed(pending), selectedText = pending.selectedText, session = pending.session
         let snapshot = session.settings, words = session.library, terms = session.terms, code = session.code, site = session.site
         let held = session.held, problem = session.problem, early = session.early, handsFree = session.handsFree, heardAlready = session.transcript
         runningRecordID = id; runningMode = initial.mode
@@ -1369,6 +1383,7 @@ struct SheetWriting: Equatable {
                                                                                        recording: { self.recordingPhase != .idle }, late: { self.pasteTakenLate(entry, app: app) }) : "Ready to copy"
                     }
                 }
+                if record.delivery.hasPrefix("Paste sent") { pastes += 1 }
                 if cursorBack > 0, record.delivery.hasPrefix("Paste sent"), let target { inserter.moveCursorBack(cursorBack, in: target) }
                 if record.delivery.hasPrefix("Paste sent"), let target { hotkeys.typing.wrote(cursorBack > 0 ? String(text.dropLast(cursorBack)) : text, in: target.pid) }
                 // The words you retype in the next moments can teach the dictionary.

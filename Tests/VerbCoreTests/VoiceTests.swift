@@ -327,6 +327,23 @@ final class VoiceTests: XCTestCase {
         XCTAssertFalse(FieldIdentity.same(element: false, title: "zsh", titleNow: "zsh", before: "> ", beforeNow: "> ", terminal: true))
     }
 
+    func testAQueuedDictationTakesTheFieldOnlyWhereTheLastOneWasPasted() {
+        XCTAssertTrue(FieldIdentity.refreshesQueuedTarget(pastedSince: true, samePid: true, sameElement: true, title: "Marco", titleNow: "Marco"), "the paste moved the cursor in the same field")
+        XCTAssertTrue(FieldIdentity.refreshesQueuedTarget(pastedSince: true, samePid: true, sameElement: true, title: "(3) Slack", titleNow: "(4) Slack"), "unread counts change")
+        XCTAssertFalse(FieldIdentity.refreshesQueuedTarget(pastedSince: false, samePid: true, sameElement: true, title: "Marco", titleNow: "Marco"), "nothing was pasted: a cursor moved by hand stays a move")
+        XCTAssertFalse(FieldIdentity.refreshesQueuedTarget(pastedSince: true, samePid: false, sameElement: true, title: nil, titleNow: nil), "another app")
+        XCTAssertFalse(FieldIdentity.refreshesQueuedTarget(pastedSince: true, samePid: true, sameElement: false, title: "Marco", titleNow: "Marco"), "another field")
+        XCTAssertFalse(FieldIdentity.refreshesQueuedTarget(pastedSince: true, samePid: true, sameElement: true, title: "Marco", titleNow: "Anna"), "one field, another conversation")
+    }
+
+    func testEscapeIsVerbsOnlyAloneAndOnlyWhileADictationIsRecordedOrWritten() {
+        XCTAssertTrue(EscapeRule.takes(modifiers: [], recording: true, writing: false))
+        XCTAssertTrue(EscapeRule.takes(modifiers: [], recording: false, writing: true))
+        XCTAssertFalse(EscapeRule.takes(modifiers: [], recording: false, writing: false), "idle: the app keeps it")
+        XCTAssertFalse(EscapeRule.takes(modifiers: [.option, .command], recording: true, writing: true), "⌥⌘Esc is Force Quit")
+        for modifier: KeyModifiers in [.command, .control, .option, .shift] { XCTAssertFalse(EscapeRule.takes(modifiers: modifier, recording: true, writing: false)) }
+    }
+
     func testAWholeLineCopiedWithNothingSelectedIsNoSelection() {
         XCTAssertTrue(CopiedText.isWholeLine(metadata: #"{"version":1,"isFromEmptySelection":true,"multicursorText":null,"mode":"swift"}"#))
         XCTAssertFalse(CopiedText.isWholeLine(metadata: #"{"version":1,"isFromEmptySelection":false,"multicursorText":null,"mode":"swift"}"#))

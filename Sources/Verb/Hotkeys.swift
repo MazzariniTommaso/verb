@@ -29,7 +29,9 @@ import VerbCore
     /// The last characters typed in the app in front, for fitting a dictation to apps that don't show their text.
     let typing = TypingContext()
     var onTransform: ((Int) -> Void)?
+    /// A dictation is being recorded or waited for, and one being written in front.
     var isRecording: (() -> Bool)?
+    var isWriting: (() -> Bool)?
     /// Keys another app already holds, found when Settings stops listening.
     var onClash: ((String) -> Void)?
     /// Modifiers held on their own for a while and let go with no key, and for how long, in seconds.
@@ -248,8 +250,10 @@ import VerbCore
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .flagsChanged { return modifiersChanged(KeyModifiers(event.flags), key: key) }
         let down = type == .keyDown, repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-        // Escape cancels whatever Verb is doing.
-        if key == 53, down, isRecording?() == true { cancelPending(); onCancel?(); return true }
+        // Escape cancels whatever Verb is doing, if it is Verb's (see EscapeRule).
+        if key == 53, down, EscapeRule.takes(modifiers: KeyModifiers(event.flags), recording: isRecording?() == true, writing: isWriting?() == true) {
+            cancelPending(); onCancel?(); return true
+        }
         if down { lone?.spoiled = true }
         // The answer card: Return uses it and Escape closes it, if they are the next keys pressed.
         if down, !repeated, isAnswerArmed?() == true, !dictationDown {
