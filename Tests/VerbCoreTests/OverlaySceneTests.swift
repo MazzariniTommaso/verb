@@ -107,14 +107,6 @@ final class MenuRoomTests: XCTestCase {
         XCTAssertFalse(MenuRoom.leftFits(40, free: 18))
         XCTAssertTrue(MenuRoom.leftFits(40, free: nil))
     }
-
-    func testThePointerIsNearTheTopOfAScreenWithoutANotch() {
-        let screen = CGRect(x: 0, y: 982, width: 1920, height: 1080)
-        XCTAssertTrue(IslandGeometry.near(pointer: CGPoint(x: 960, y: 2062), screen: screen, radius: 110))
-        XCTAssertTrue(IslandGeometry.near(pointer: CGPoint(x: 1030, y: 2000), screen: screen, radius: 110))
-        XCTAssertFalse(IslandGeometry.near(pointer: CGPoint(x: 1100, y: 2062), screen: screen, radius: 110))
-        XCTAssertFalse(IslandGeometry.near(pointer: CGPoint(x: 960, y: 1900), screen: screen, radius: 110))
-    }
 }
 
 final class AskKeysTests: XCTestCase {

@@ -282,6 +282,9 @@ struct SheetWriting: Equatable {
     @Published var silenceLeft: Int?
     /// The overlay has shown how the last dictation ended: the notch style shrinks to its drop.
     @Published var overlayResting = false
+    /// The window of the field the keys went down in, for the overlay to choose its screen once.
+    /// The overlay takes it as it appears; without one it goes where the pointer is.
+    var overlayWindow: CGRect?
     /// Where the window's close, minimise and zoom buttons are, as the window measures them; the
     /// sidebar with its icons alone stands on their middle.
     @Published var windowButtons = WindowButtons(frame: CGRect(x: Sizing.windowButtonsLeft, y: Sizing.windowButtonsTop, width: Sizing.windowButtonsWidth, height: Sizing.windowButtonsHeight))
@@ -487,6 +490,8 @@ struct SheetWriting: Equatable {
     private let services: Bool
 
     var busy: Bool { phase != .idle }
+    /// A meeting is being recorded or written down: the overlay stays in view, whatever its position.
+    var meetingActive: Bool { if case .idle = meeting { return false }; return true }
     /// False while the interface is drawn alone, for snapshots and checks: no engine may start.
     var runsServices: Bool { services }
     var writerReady: Bool {
@@ -906,6 +911,8 @@ struct SheetWriting: Equatable {
             }
         }
         let target = TextTarget.capture(includeSelection: mode == .command)
+        // The overlay stands on the screen of the window being written in, whatever comes of this press.
+        overlayWindow = target?.windowFrame
         if target?.secure == true { hint("Dictation is disabled in this sensitive field."); return }
         // With nothing selected, or nowhere to edit, the command keys take a request instead.
         let requested = mode

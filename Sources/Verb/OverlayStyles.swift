@@ -10,12 +10,10 @@ import VerbCore
 /// hover tracking can't be relied on, so the host view follows the pointer and says so here.
 @MainActor final class OverlayHover: ObservableObject {
     @Published var inside = false
-    /// The screen the overlay is on, for the notch style: its notch, or none.
+    /// The screen the overlay is on, for the top position: its notch, or none.
     @Published var island = IslandGeometry()
     /// The room left of the notch the menus of the app in front leave free; nil when unknown.
     @Published var leftRoom: CGFloat?
-    /// The pointer is near the top of a screen without a notch, where the island waits.
-    @Published var near = false
 }
 
 /// The overlay's host view: it notices the pointer entering and leaving the panel whatever app
@@ -56,13 +54,16 @@ struct OverlaySizeKey: PreferenceKey {
 struct OverlayRoot: View {
     @EnvironmentObject var model: AppModel
     let meter: LevelMeter
-    let resized: (CGSize) -> Void
+    let resized: (CGSize, CGFloat?) -> Void
+    @State private var size = CGSize.zero
+    @State private var notchOffset: CGFloat?
     var body: some View {
         OverlayView(meter: meter)
             .background(GeometryReader { Color.clear.preference(key: OverlaySizeKey.self, value: $0.size) })
-            .onPreferenceChange(OverlaySizeKey.self) { resized($0) }
-            // The notch style hangs from the top while the panel catches up with its size; the
-            // others keep their bottom edge, and grow upward.
+            .onPreferenceChange(OverlaySizeKey.self) { size = $0; resized($0, notchOffset) }
+            .onPreferenceChange(OverlayAnchorKey.self) { notchOffset = $0; resized(size, $0) }
+            // The top hangs from the top edge while the panel catches up with its size; the
+            // bottom keeps its bottom edge, and grows upward.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.settings.overlayPosition == .top ? .top : .bottom)
     }
 }

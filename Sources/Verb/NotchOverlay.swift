@@ -30,30 +30,41 @@ extension NSScreen {
     }
 }
 
-/// The notch style: a black island at the top of the screen. At rest it is the notch alone, or
-/// nothing where the screen has none until the pointer comes near. Beside the notch it shows only
-/// symbols, numbers and keys: what is happening on the left, how much or how on the right; and
-/// when there are words to say it opens below, one rectangle with the notch inside it.
+/// Where the notch is from the overlay's left edge, when the overlay is not centred on it: the
+/// panel is then placed by the notch, not by its own middle.
+struct OverlayAnchorKey: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = nextValue() }
+}
+
+/// The overlay at the top of the screen, as one scene. On a screen with a notch it is a black
+/// island: at rest the notch alone, which a click turns into a hands-free dictation; beside the
+/// notch only symbols, numbers and keys, what is happening on the left and how much or how on the
+/// right; and when there are words to say it opens below, one rectangle with the notch inside it.
+/// On a screen without one it is the same scene as a capsule on the overlay's own surface, a few
+/// points below the menu bar, and at rest nothing shows.
 struct NotchOverlay: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var hover: OverlayHover
     let meter: LevelMeter
     @State private var fresh = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         let island = hover.island, t = model.lang
         let scene = OverlayScene.of(model.overlayFacts(hovering: hover.inside, fresh: fresh))
         Group {
             if scene.isOpen { open(scene, island) }
             else if !scene.isEmpty { closed(scene, island) }
-            else { rest(island, t) }
+            else { rest(island) }
         }
         .fixedSize()
-        .environment(\.colorScheme, .dark)
-        .environment(\.onIsland, true)
+        // Black in both themes under the notch; on the overlay's own surface elsewhere.
+        .environment(\.colorScheme, island.hasNotch ? .dark : scheme)
+        .environment(\.onIsland, island.hasNotch)
+        .preference(key: OverlayAnchorKey.self, value: anchor(scene, island))
         .modifier(MessageFreshness(fresh: $fresh))
         .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.84), value: scene)
-        .animation(reduceMotion ? nil : .easeOut(duration: Motion.fast), value: hover.near)
         .contentShape(Rectangle())
         // At rest, a click dictates hands-free.
         .onTapGesture { if scene.isEmpty || scene.lead == .mark { model.toggle() } }
@@ -61,57 +72,70 @@ struct NotchOverlay: View {
         .accessibilityLabel(scene.isEmpty || scene.lead == .mark ? t("Verb is ready. Click to dictate.", "Verb è pronto. Clicca per dettare.") : "Verb, " + model.compactTitle(t))
     }
 
-    /// The notch alone, drawn over it so the pointer finds it; where there is none, a small tab
-    /// that shows only while the pointer is near the top.
-    @ViewBuilder private func rest(_ island: IslandGeometry, _ t: Lang) -> some View {
+    /// The notch alone, drawn over it so the pointer finds it. On a screen without one, nothing.
+    @ViewBuilder private func rest(_ island: IslandGeometry) -> some View {
         if let notch = island.notch {
             UnevenRoundedRectangle(bottomLeadingRadius: Self.notchRadius, bottomTrailingRadius: Self.notchRadius, style: .continuous).fill(Palette.surfaceNotch)
                 .frame(width: notch.width, height: notch.height)
         } else {
-            UnevenRoundedRectangle(bottomLeadingRadius: Sizing.islandTabHeight / 2, bottomTrailingRadius: Sizing.islandTabHeight / 2, style: .continuous).fill(Palette.surfaceNotch)
-                .frame(width: Sizing.islandTabWidth, height: Sizing.islandTabHeight)
-                .opacity(hover.near ? 1 : 0)
+            Color.clear.frame(width: 1, height: 1)
         }
     }
 
-    /// Closed: a wing on each side of the notch, as tall as it. The left one moves to the right
-    /// when the menus of the app in front leave no room for it.
+    private func leftWidth(_ scene: OverlayScene) -> CGFloat { scene.lead == .editing ? 64 : Sizing.islandWing }
+    /// Whether the left symbol fits between the menus of the app in front and the notch.
+    private func fits(_ scene: OverlayScene) -> Bool {
+        scene.lead != nil && MenuRoom.leftFits(Double(leftWidth(scene)), free: hover.leftRoom.map(Double.init))
+    }
+    /// Closed with the symbol moved to the right: no wing is drawn on the left, so the panel is
+    /// placed by the notch, which is then at its left edge.
+    private func anchor(_ scene: OverlayScene, _ island: IslandGeometry) -> CGFloat? {
+        guard let notch = island.notch, !scene.isOpen, !scene.isEmpty, scene.lead != nil, !fits(scene) else { return nil }
+        return notch.width / 2
+    }
+
+    /// Closed: a wing on each side of the notch, as tall as the menu bar. The left one moves to the
+    /// right when the menus of the app in front leave no room for it. Without a notch, a capsule.
     @ViewBuilder private func closed(_ scene: OverlayScene, _ island: IslandGeometry) -> some View {
         if let notch = island.notch {
-            let leftWidth: CGFloat = scene.lead == .editing ? 64 : Sizing.islandWing
-            let fits = scene.lead != nil && MenuRoom.leftFits(Double(leftWidth), free: hover.leftRoom.map(Double.init))
+            let fits = fits(scene), band = island.band
             let right = scene.trail != .none || (scene.lead != nil && !fits)
-            IslandRow {
-                Group {
-                    if fits, let lead = scene.lead { LeadSymbol(lead: lead, meter: meter).frame(minWidth: leftWidth) }
-                    else { Color.clear.frame(width: 0) }
+            let centre = UnevenRoundedRectangle(bottomLeadingRadius: fits ? 0 : Self.notchRadius, bottomTrailingRadius: right ? 0 : Self.notchRadius, style: .continuous)
+                .fill(Palette.surfaceNotch).frame(width: notch.width, height: max(notch.height, band))
+            let rightWing = HStack(spacing: Space.sm) {
+                if !fits, let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
+                TrailContent(trail: scene.trail)
+            }
+            .padding(.leading, right ? 12 : 0).padding(.trailing, right ? (scene.trail == .none || scene.trail == .time ? 14 : 6) : 0)
+            .frame(minWidth: right ? Sizing.islandWing : 0)
+            .frame(height: band)
+            .background(UnevenRoundedRectangle(bottomTrailingRadius: Radius.lg, style: .continuous).fill(Palette.surfaceNotch))
+            if fits {
+                IslandRow {
+                    Group { if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter).frame(minWidth: leftWidth(scene)) } }
+                        .frame(height: band)
+                        .background(UnevenRoundedRectangle(bottomLeadingRadius: Radius.lg, style: .continuous).fill(Palette.surfaceNotch))
+                    centre
+                    rightWing
                 }
-                .frame(height: notch.height)
-                .background(UnevenRoundedRectangle(bottomLeadingRadius: Radius.lg, style: .continuous).fill(Palette.surfaceNotch))
-                UnevenRoundedRectangle(bottomLeadingRadius: fits ? 0 : Self.notchRadius, bottomTrailingRadius: right ? 0 : Self.notchRadius, style: .continuous)
-                    .fill(Palette.surfaceNotch).frame(width: notch.width, height: notch.height)
-                HStack(spacing: Space.sm) {
-                    if !fits, let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
-                    TrailContent(trail: scene.trail)
-                }
-                .padding(.leading, right ? 12 : 0).padding(.trailing, right ? (scene.trail == .none || scene.trail == .time ? 14 : 6) : 0)
-                .frame(minWidth: right ? Sizing.islandWing : 0)
-                .frame(height: notch.height)
-                .background(UnevenRoundedRectangle(bottomTrailingRadius: Radius.lg, style: .continuous).fill(Palette.surfaceNotch))
+            } else {
+                // Nothing is drawn, or reserved, over the menus.
+                HStack(alignment: .top, spacing: 0) { centre; rightWing }
             }
         } else {
-            HStack(spacing: Space.md) {
+            HStack(spacing: Space.sm) {
                 if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
                 TrailContent(trail: scene.trail)
             }
-            .padding(.leading, 12).padding(.trailing, scene.trail == .none || scene.trail == .time || scene.trail == .key ? 12 : 4)
-            .frame(height: 28)
-            .background(UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14, style: .continuous).fill(Palette.surfaceNotch))
+            .padding(.horizontal, scene.trail == .none ? 0 : 12)
+            .frame(minWidth: Self.capsuleHeight + 8, minHeight: Self.capsuleHeight)
+            .overlaySurface(Capsule())
         }
     }
 
     /// Open: one rectangle from the top edge, wider than the notch, over the menu bar while it
-    /// lasts. Beside the notch the same symbols as when closed; the words below.
+    /// lasts; without a notch, a rounded one on the overlay's own surface. Beside the notch the
+    /// same symbols as when closed; the words below.
     private func open(_ scene: OverlayScene, _ island: IslandGeometry) -> some View {
         let box = scene.body == .paste || scene.body == .answer
         return VStack(spacing: 0) {
@@ -121,17 +145,28 @@ struct NotchOverlay: View {
                 TrailContent(trail: scene.trail)
             }
             .padding(.leading, 20).padding(.trailing, scene.trail == .none || scene.trail == .time ? 20 : 8)
-            .frame(height: island.hasNotch ? island.band : 32)
+            .frame(height: island.hasNotch ? island.band : Self.capsuleHeight)
             OverlayBody(body_: scene.body)
                 .padding(.horizontal, 20).padding(.top, Space.xs).padding(.bottom, Space.base)
                 .frame(maxWidth: .infinity, maxHeight: box ? .infinity : nil, alignment: .topLeading)
         }
         .frame(width: Sizing.overlayOpenWidth, height: box ? Sizing.overlayBoxHeight : nil, alignment: .top)
-        .background(UnevenRoundedRectangle(bottomLeadingRadius: Radius.xl, bottomTrailingRadius: Radius.xl, style: .continuous).fill(Palette.surfaceNotch))
+        .modifier(OpenShape(island: island.hasNotch))
     }
 
     /// The bottom corners of the Mac's notch, drawn the same so nothing shows past them.
     static let notchRadius: CGFloat = 10
+    /// The capsule on a screen without a notch, the same height as at the bottom.
+    static let capsuleHeight: CGFloat = 36
+}
+
+/// The open overlay's shape: black from the top edge under the notch, or a rounded card of its own.
+private struct OpenShape: ViewModifier {
+    let island: Bool
+    func body(content: Content) -> some View {
+        if island { content.background(UnevenRoundedRectangle(bottomLeadingRadius: Radius.xl, bottomTrailingRadius: Radius.xl, style: .continuous).fill(Palette.surfaceNotch)) }
+        else { content.overlaySurface(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous)) }
+    }
 }
 
 /// The wings and the notch between them: the notch stays in the middle whatever each wing

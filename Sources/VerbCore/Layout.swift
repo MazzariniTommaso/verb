@@ -108,10 +108,12 @@ public struct IslandGeometry: Equatable, Sendable {
 
     public var hasNotch: Bool { notch != nil }
 
-    /// The band at the top the island's content stays below: the notch hides it. Without a notch
-    /// the content starts at the top, as on a pill.
-    public var band: CGFloat { notch?.height ?? 0 }
+    /// The band at the top the island's content stays within: the menu bar's height, so the wings
+    /// show no strip below it, or the notch's where the menu bar is hidden. Without a notch there is none.
+    public var band: CGFloat { notch.map { menuBar > 0 ? menuBar : $0.height } ?? 0 }
 
-    /// Where the island's left edge goes for a width, keeping it on the notch's middle.
-    public func left(for width: CGFloat) -> CGFloat { (center - width / 2).rounded() }
+    /// Where the island's left edge goes for a width, keeping it on the notch's middle. With
+    /// `notchOffset`, the notch is that far from the island's left edge instead of in the middle of
+    /// it, as when only the right wing is drawn.
+    public func left(for width: CGFloat, notchOffset: CGFloat? = nil) -> CGFloat { (center - (notchOffset ?? width / 2)).rounded() }
 }

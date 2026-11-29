@@ -18,6 +18,8 @@ import VerbCore
     var before: String? = nil
     /// The app was too slow to say what has focus: it is asked again when the text is ready.
     var unanswered = false
+    /// The field's window on the screens, to put the overlay on the one being written in.
+    var windowFrame: CGRect? = nil
     /// Whether the focused element can take the text, or Verb should copy it for ⌘V instead.
     var verdict: InsertionPolicy.Verdict {
         InsertionPolicy.verdict(hasElement: element != nil, role: role, hasTextRange: range != nil, bundleID: bundleID, isVerb: pid == ProcessInfo.processInfo.processIdentifier)
@@ -64,6 +66,15 @@ import VerbCore
         let window = self.element(attribute(element, kAXWindowAttribute)) ?? self.element(attribute(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute))
         return window.flatMap { attribute($0, kAXTitleAttribute) as? String }
     }
+    /// The window the element is in, as AppKit places it: from the bottom left of the main screen.
+    static func windowFrame(_ element: AXUIElement, pid: pid_t) -> CGRect? {
+        let window = self.element(attribute(element, kAXWindowAttribute)) ?? self.element(attribute(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute))
+        guard let window, let position = attribute(window, kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
+              let size = attribute(window, kAXSizeAttribute), CFGetTypeID(size) == AXValueGetTypeID(), let top = NSScreen.screens.first?.frame.maxY else { return nil }
+        var point = CGPoint.zero, extent = CGSize.zero
+        guard AXValueGetValue(unsafeBitCast(position, to: AXValue.self), .cgPoint, &point), AXValueGetValue(unsafeBitCast(size, to: AXValue.self), .cgSize, &extent) else { return nil }
+        return CGRect(x: point.x, y: top - point.y - extent.height, width: extent.width, height: extent.height)
+    }
     /// The few characters before the cursor, when the field shows them.
     static func textBefore(_ element: AXUIElement, range: CFRange?) -> String? {
         guard let range, range.location >= 0 else { return nil }
@@ -81,7 +92,8 @@ import VerbCore
                           role: element.flatMap { attribute($0, kAXRoleAttribute) as? String },
                           selection: !secure && includeSelection ? (element.flatMap { attribute($0, kAXSelectedTextAttribute) as? String } ?? "") : "", secure: secure,
                           title: element.flatMap { windowTitle($0, pid: focus.pid) }, before: secure ? nil : element.flatMap { textBefore($0, range: range) },
-                          unanswered: focus.unanswered || (element == nil && FieldReach.recentlyWoken(focus.pid)))
+                          unanswered: focus.unanswered || (element == nil && FieldReach.recentlyWoken(focus.pid)),
+                          windowFrame: secure ? nil : element.flatMap { windowFrame($0, pid: focus.pid) })
     }
     func stillMatches(requireSelection: Bool = false) -> Bool {
         guard let element, let now = Self.focusedNow(), now.pid == pid, let current = now.element else { return false }

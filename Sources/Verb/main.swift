@@ -7,6 +7,7 @@ import VerbCore
     var model: AppModel?
     var window: NSWindow?
     private var pageWatch: AnyCancellable?
+    private var meetingWatch: AnyCancellable?
     var overlay: OverlayPanel?
     private var styleWatch: AnyCancellable?
     let hover = OverlayHover()
@@ -83,13 +84,13 @@ import VerbCore
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true; panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; panel.isMovableByWindowBackground = true
         // The panel fits around the overlay, whose size depends on the style and on what it shows.
-        let host = OverlayHostingView(rootView: OverlayRoot(meter: model.meter) { [weak self] size in DispatchQueue.main.async { self?.fitOverlay(to: size) } }
+        let host = OverlayHostingView(rootView: OverlayRoot(meter: model.meter) { [weak self] size, offset in DispatchQueue.main.async { self?.fitOverlay(to: size, notchOffset: offset) } }
             .environmentObject(model).environmentObject(hover))
         host.hover = hover
         panel.contentView = host
         overlay = panel
 
-        // The notch style stays at the top between dictations; any other style hides.
+        // At the top the notch stays between dictations; at the bottom, or on a screen without a notch, the overlay hides.
         styleWatch = model.$settings.map { $0.overlayPosition.rawValue }.removeDuplicates().sink { [weak self] _ in DispatchQueue.main.async { self?.placeOverlayAgain() } }
 
         let menuBar = MenuBarController(model: model)
@@ -106,6 +107,8 @@ import VerbCore
         model.toggleNotepad = { [weak self] in self?.toggleNotepad() }
         model.interfaceChanged = { [weak self] in self?.applyAppearance(); self?.installMainMenu(); self?.menuBar?.refreshIcon(); self?.titleWindow() }
         // The window says which page it shows, for VoiceOver and the Window menu.
+        // A meeting being recorded or written keeps the overlay in view; its end lets it go.
+        meetingWatch = model.$meeting.sink { [weak self] _ in DispatchQueue.main.async { self?.updateOverlay() } }
         pageWatch = model.$page.sink { [weak self] page in DispatchQueue.main.async { self?.titleWindow(page) } }
         // Increase Contrast switched on or off while Verb runs.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -117,7 +120,7 @@ import VerbCore
         // window when something needed for dictation is missing, so setup is never hidden.
         let quiet = arguments.contains("--background") || launchedAtLogin
         if quiet && model.readyForBackground { NSApp.setActivationPolicy(.accessory) } else { showMainWindow() }
-        if model.keepsDrop { placeOverlayAgain() }
+        placeOverlayAgain()
     }
 
     /// The main window from half a laptop's screen, so it tiles beside another app, to the size
@@ -224,11 +227,15 @@ import VerbCore
 
     /// Bumped whenever the overlay is asked to show, so a fade-out that finishes late never hides a new session.
     private var overlayGeneration = 0
+    /// The screen the overlay stands on for the session on show: chosen as it appears and kept until it hides.
+    private var sessionScreen: NSScreen?
+    /// Where the notch sits from the panel's left edge, when the panel is not centred on it.
+    private var notchOffset: CGFloat?
     func updateOverlay() {
         guard let model else { return }
         hideTask?.cancel()
         menuBar?.refreshIcon()
-        if model.busy {
+        if model.busy || model.meetingActive {
             overlayGeneration += 1
             showOverlay(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         } else {
@@ -245,14 +252,17 @@ import VerbCore
         scheduleHide()
     }
 
+    /// The overlay appears, or goes on showing: on the screen chosen as it first appeared, wherever
+    /// the pointer or the window goes meanwhile.
     private func showOverlay(reduceMotion: Bool) {
         guard let overlay else { return }
         model?.overlayResting = false
+        if sessionScreen == nil || !NSScreen.screens.contains(where: { $0 === sessionScreen }) {
+            sessionScreen = chooseScreen()
+            placeOverlay(on: sessionScreen)
+            hover.inside = overlay.frame.contains(NSEvent.mouseLocation)
+        }
         if !overlay.isVisible {
-            let mouse = NSEvent.mouseLocation
-            let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
-            placeOverlay(on: screen)
-            hover.inside = overlay.frame.contains(mouse)
             overlay.alphaValue = 0
             overlay.orderFrontRegardless()
             // It fades in where it stays: the panel changes size with what it shows, and a rise would fight that.
@@ -261,64 +271,59 @@ import VerbCore
                 overlay.animator().alphaValue = 1
             }
         } else {
-            // The island waiting at the top of another screen comes to the one under the pointer.
-            if model?.settings.overlayPosition == .top, let screen = pointerScreen, screen.frame != overlay.screen?.frame { placeOverlay(on: screen) }
             NSAnimationContext.runAnimationGroup { context in context.duration = Motion.fast; overlay.animator().alphaValue = 1 }
         }
     }
 
-    private var pointerScreen: NSScreen? {
-        let mouse = NSEvent.mouseLocation
-        return NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+    /// The screen of the window being written in, else the one under the pointer (see OverlayScreen).
+    private func chooseScreen() -> NSScreen? {
+        let screens = NSScreen.screens, window = model?.overlayWindow
+        model?.overlayWindow = nil
+        return OverlayScreen.index(window: window, pointer: NSEvent.mouseLocation, screens: screens.map(\.frame)).map { screens[$0] } ?? NSScreen.main
+    }
+    /// Where the overlay waits between dictations: the real notch, at the top, on a screen that has one.
+    private var restScreen: NSScreen? {
+        model?.settings.overlayPosition == .top ? NSScreen.screens.first { $0.island.hasNotch } : nil
     }
 
-    /// At rest the island follows the pointer from screen to screen, so it is where you look; on
-    /// a screen without a notch it shows as the pointer comes near the top.
-    private var pointerWatch: Timer?
-    private func followPointer(_ on: Bool) {
-        guard on != (pointerWatch != nil) else { return }
-        pointerWatch?.invalidate(); pointerWatch = nil
-        hover.near = false
-        guard on else { return }
-        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let model = self.model, let overlay = self.overlay, model.keepsDrop else { return }
-                if model.overlayResting, !model.busy, !self.hover.inside, let screen = self.pointerScreen, screen.frame != overlay.screen?.frame { self.placeOverlay(on: screen) }
-                let near = !self.hover.island.hasNotch && (overlay.screen.map { IslandGeometry.near(pointer: NSEvent.mouseLocation, screen: $0.frame, radius: Sizing.islandNear) } ?? false)
-                if near != self.hover.near { self.hover.near = near }
-            }
-        }
-        timer.tolerance = 0.03
-        RunLoop.main.add(timer, forMode: .common)
-        pointerWatch = timer
-    }
-
-    /// Where the overlay goes on a screen: under the notch, at the top, for the notch style; above
-    /// the Dock otherwise. The notch style draws on black in both themes and stands over the menu bar.
+    /// Where the overlay goes on a screen. At the top, under the notch where there is one, drawn on
+    /// black over the menu bar; on a screen without one, as a capsule below the menu bar. At the
+    /// bottom, above the Dock. It is never dragged.
     private func placeOverlay(on screen: NSScreen?) {
         guard let overlay, let screen else { return }
-        let notch = model?.settings.overlayPosition == .top
-        overlay.level = notch ? .statusBar : .floating
-        overlay.hasShadow = !notch
-        overlay.isMovableByWindowBackground = !notch
-        overlay.contentView?.appearance = notch ? NSAppearance(named: .darkAqua) : nil
-        hover.island = screen.island
-        if notch { measureMenuRoom(on: screen) }
-        if notch { overlay.setFrameOrigin(NSPoint(x: screen.frame.minX + screen.island.left(for: overlay.frame.width), y: screen.frame.maxY - overlay.frame.height)) }
-        else { overlay.setFrameOrigin(NSPoint(x: (screen.visibleFrame.midX - overlay.frame.width / 2).rounded(), y: screen.visibleFrame.minY + 38)) }
+        let island = screen.island, notched = model?.settings.overlayPosition == .top && island.hasNotch
+        overlay.level = notched ? .statusBar : .floating
+        overlay.hasShadow = !notched
+        overlay.isMovableByWindowBackground = false
+        overlay.contentView?.appearance = notched ? NSAppearance(named: .darkAqua) : nil
+        hover.island = island
+        if notched { measureMenuRoom(on: screen) }
+        position(overlay, on: screen, size: overlay.frame.size)
     }
-    /// The style changed, or the drop was turned on or off: the overlay goes where it now belongs.
+    /// The panel's frame for a size: the top keeps its top edge, the bottom its bottom edge.
+    private func position(_ overlay: NSPanel, on screen: NSScreen, size: CGSize) {
+        let island = screen.island
+        if model?.settings.overlayPosition == .top {
+            let x = screen.frame.minX + island.left(for: size.width, notchOffset: island.hasNotch ? notchOffset : nil)
+            let top = island.hasNotch ? screen.frame.maxY : screen.visibleFrame.maxY - Sizing.overlayTopGap
+            overlay.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
+        } else {
+            overlay.setFrame(NSRect(x: (screen.visibleFrame.midX - size.width / 2).rounded(), y: screen.visibleFrame.minY + 38, width: size.width, height: size.height), display: true)
+        }
+        overlay.invalidateShadow()
+    }
+    /// The position changed, or a display came or went: the overlay goes where it now belongs.
     func placeOverlayAgain() {
         guard let model, let overlay else { return }
-        followPointer(model.keepsDrop)
-        let screen = overlay.screen ?? NSScreen.main
-        if model.keepsDrop {
+        if let session = sessionScreen {
+            sessionScreen = NSScreen.screens.contains { $0 === session } ? session : chooseScreen()
+            placeOverlay(on: sessionScreen)
+        } else if let rest = restScreen {
             if !overlay.isVisible { overlay.alphaValue = 1; overlay.orderFrontRegardless() }
-            placeOverlay(on: screen)
+            placeOverlay(on: rest)
             if !model.busy { model.overlayResting = true }
-        } else if overlay.isVisible {
-            placeOverlay(on: screen)
-            if !model.busy { scheduleHide() }
+        } else if overlay.isVisible, !model.busy {
+            scheduleHide()
         }
     }
 
@@ -334,9 +339,16 @@ import VerbCore
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
             guard !Task.isCancelled, let self, let overlay, generation == self.overlayGeneration else { return }
-            // The notch style stays, with nothing but the notch.
-            if self.model?.keepsDrop == true {
+            // A meeting being recorded or written stays in view, in both positions, with what has ended said.
+            if self.model?.meetingActive == true {
                 self.model?.overlayResting = true; self.model?.pendingSuggestion = nil
+                return
+            }
+            self.sessionScreen = nil
+            // At the top the notch stays, with nothing but the notch, where the Mac has one.
+            if let rest = self.restScreen {
+                self.model?.overlayResting = true; self.model?.pendingSuggestion = nil
+                self.placeOverlay(on: rest)
                 return
             }
             NSAnimationContext.runAnimationGroup({ context in
@@ -351,22 +363,20 @@ import VerbCore
         }
     }
 
-    /// Fits the panel around the overlay, keeping its centre and its bottom edge where they are;
-    /// the notch style keeps its top edge, at the top of the screen.
-    func fitOverlay(to size: CGSize) {
+    /// Fits the panel around the overlay as its size changes: the top keeps its top edge and the
+    /// notch where it is, the bottom its bottom edge and its centre.
+    func fitOverlay(to size: CGSize, notchOffset offset: CGFloat?) {
         guard let overlay, size.width >= 1, size.height >= 1 else { return }
         let frame = overlay.frame
-        if abs(frame.width - size.width) > 0.5 || abs(frame.height - size.height) > 0.5 {
-            let y = model?.settings.overlayPosition == .top ? frame.maxY - size.height : frame.minY
-            overlay.setFrame(NSRect(x: (frame.midX - size.width / 2).rounded(), y: y, width: size.width, height: size.height), display: true)
-            overlay.invalidateShadow()
-        }
+        guard abs(frame.width - size.width) > 0.5 || abs(frame.height - size.height) > 0.5 || offset != notchOffset else { return }
+        notchOffset = offset
+        if let screen = sessionScreen ?? restScreen ?? overlay.screen { position(overlay, on: screen, size: size) }
     }
 
     /// How much of the menu bar left of the notch the app in front leaves free, read from its
     /// menus with Accessibility: the island's left wing never covers them.
     func measureMenuRoom(on given: NSScreen? = nil) {
-        guard let screen = given ?? overlay?.screen ?? pointerScreen, let notch = screen.island.notch, AXIsProcessTrusted(),
+        guard let screen = given ?? overlay?.screen ?? NSScreen.main, let notch = screen.island.notch, AXIsProcessTrusted(),
               let app = NSWorkspace.shared.frontmostApplication else { hover.leftRoom = nil; return }
         let ends = Self.menuEnds(of: app.processIdentifier)
         guard !ends.isEmpty else { hover.leftRoom = nil; return }

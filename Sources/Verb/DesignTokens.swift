@@ -139,9 +139,7 @@ enum Sizing {
     static let notepadMaxHeight: CGFloat = 1000
     static let notepadListBelow: CGFloat = 600
     static let islandWing: CGFloat = 44
-    static let islandTabWidth: CGFloat = 56
-    static let islandTabHeight: CGFloat = 12
-    static let islandNear: CGFloat = 110
+    static let overlayTopGap: CGFloat = 8
     static let overlayOpenWidth: CGFloat = 440
     static let overlayBoxHeight: CGFloat = 253
     static let columnParagraph: CGFloat = 540

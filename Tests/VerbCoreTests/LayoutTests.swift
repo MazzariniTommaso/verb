@@ -85,7 +85,8 @@ final class IslandGeometryTests: XCTestCase {
         XCTAssertEqual(laptop.notch, CGSize(width: 185, height: 32))
         XCTAssertEqual(laptop.center, 756)
         XCTAssertTrue(laptop.hasNotch)
-        XCTAssertEqual(laptop.band, 32)
+        XCTAssertEqual(laptop.band, 33, "the menu bar's height, so no strip shows under the wings")
+        XCTAssertEqual(IslandGeometry.screen(width: 1512, left: CGSize(width: 663.5, height: 32), right: CGSize(width: 663.5, height: 32), safeTop: 32, menuBar: 0).band, 32, "a hidden menu bar")
         XCTAssertNil(display.notch)
         XCTAssertEqual(display.center, 960)
         XCTAssertEqual(display.band, 0)
@@ -100,5 +101,18 @@ final class IslandGeometryTests: XCTestCase {
         let shifted = IslandGeometry.screen(width: 1000, left: CGSize(width: 420, height: 30), right: CGSize(width: 380, height: 30), safeTop: 30, menuBar: 30)
         XCTAssertEqual(shifted.center, 520)
         XCTAssertEqual(shifted.left(for: 300), 370)
+        XCTAssertEqual(shifted.left(for: 300, notchOffset: 50), 470, "only the right wing: the notch is at the island's left")
+    }
+
+    func testTheOverlayStandsOnTheScreenOfTheFieldsWindow() {
+        let mac = CGRect(x: 0, y: 0, width: 1512, height: 982), external = CGRect(x: 1512, y: -98, width: 1920, height: 1080)
+        let screens = [mac, external]
+        XCTAssertEqual(OverlayScreen.index(window: CGRect(x: 1700, y: 100, width: 800, height: 600), pointer: CGPoint(x: 100, y: 100), screens: screens), 1, "the window, not the pointer")
+        XCTAssertEqual(OverlayScreen.index(window: CGRect(x: 1300, y: 100, width: 600, height: 500), pointer: CGPoint(x: 1600, y: 100), screens: screens), 1, "mostly on the external display")
+        XCTAssertEqual(OverlayScreen.index(window: CGRect(x: 1000, y: 100, width: 600, height: 500), pointer: CGPoint(x: 1600, y: 100), screens: screens), 0, "mostly on the Mac")
+        XCTAssertEqual(OverlayScreen.index(window: nil, pointer: CGPoint(x: 1600, y: 100), screens: screens), 1, "no field: the pointer's screen")
+        XCTAssertEqual(OverlayScreen.index(window: CGRect(x: 9000, y: 9000, width: 100, height: 100), pointer: CGPoint(x: 10, y: 10), screens: screens), 0, "a window on no screen")
+        XCTAssertNil(OverlayScreen.index(window: nil, pointer: CGPoint(x: -5000, y: 0), screens: screens))
+        XCTAssertNil(OverlayScreen.index(window: nil, pointer: .zero, screens: []))
     }
 }

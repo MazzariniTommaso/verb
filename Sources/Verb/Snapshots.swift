@@ -157,13 +157,12 @@ import VerbEngine
                     }
                     model.settings.overlayPosition = .top
                     for (screen, tag) in [(Snapshots.laptop, ""), (Snapshots.display, "-plain"), (Snapshots.displayWithBar, "-bar")] {
-                        func island(_ name: String, height: CGFloat, pointer: Bool = false, near: Bool = false, room: CGFloat? = nil) throws {
-                            try save("overlay-top-\(name)\(tag)", NotchBackdrop(screen: screen, hover: Snapshots.island(screen, pointer: pointer, near: near, room: room)), width: 600, height: height)
+                        func island(_ name: String, height: CGFloat, pointer: Bool = false, room: CGFloat? = nil) throws {
+                            try save("overlay-top-\(name)\(tag)", NotchBackdrop(screen: screen, hover: Snapshots.island(screen, pointer: pointer, room: room)), width: 600, height: height)
                         }
                         // At rest: the notch alone; without one, the tab as the pointer comes near.
                         model.phase = .idle; model.outcome = .none; model.overlayResting = true
                         try island("rest", height: 80)
-                        try island("rest-near", height: 80, near: true)
                         try island("rest-pointer", height: 80, pointer: true)
                         model.overlayResting = false
                         // Closed: symbols beside the notch.
@@ -301,8 +300,8 @@ import VerbEngine
     static let laptop = IslandGeometry.screen(width: 1512, left: CGSize(width: 663.5, height: 32), right: CGSize(width: 663.5, height: 32), safeTop: 32, menuBar: 33)
     static let display = IslandGeometry.screen(width: 1920, left: nil, right: nil, safeTop: 0, menuBar: 0)
     static let displayWithBar = IslandGeometry.screen(width: 1920, left: nil, right: nil, safeTop: 0, menuBar: 25)
-    static func island(_ geometry: IslandGeometry, pointer: Bool, near: Bool = false, room: CGFloat? = nil) -> OverlayHover {
-        let hover = OverlayHover(); hover.island = geometry; hover.inside = pointer; hover.near = near; hover.leftRoom = room; return hover
+    static func island(_ geometry: IslandGeometry, pointer: Bool, room: CGFloat? = nil) -> OverlayHover {
+        let hover = OverlayHover(); hover.island = geometry; hover.inside = pointer; hover.leftRoom = room; return hover
     }
 
     /// One open state of the overlay: its name, how to set it up, how tall it stands, and
@@ -524,6 +523,7 @@ private struct NotchBackdrop: View {
     @EnvironmentObject var model: AppModel
     var screen = Snapshots.laptop
     var hover: OverlayHover
+    @State private var anchor: CGFloat?
     var body: some View {
         ZStack(alignment: .top) {
             LinearGradient(colors: [Color(nsColor: .windowBackgroundColor), Color(nsColor: .underPageBackgroundColor)], startPoint: .top, endPoint: .bottom)
@@ -544,7 +544,12 @@ private struct NotchBackdrop: View {
             if let notch = screen.notch {
                 UnevenRoundedRectangle(bottomLeadingRadius: NotchOverlay.notchRadius, bottomTrailingRadius: NotchOverlay.notchRadius, style: .continuous).fill(Palette.surfaceNotch).frame(width: notch.width, height: notch.height)
             }
+            // Without a notch the overlay is a capsule below the menu bar, or below the top edge.
             OverlayView(meter: model.meter).environmentObject(hover)
+                .onPreferenceChange(OverlayAnchorKey.self) { anchor = $0 }
+                // As the panel is placed by the notch when only the right wing is drawn.
+                .alignmentGuide(HorizontalAlignment.center) { anchor ?? $0.width / 2 }
+                .padding(.top, screen.hasNotch ? 0 : screen.menuBar + Sizing.overlayTopGap)
         }
     }
 }

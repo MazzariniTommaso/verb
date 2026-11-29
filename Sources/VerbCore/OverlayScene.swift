@@ -177,14 +177,6 @@ public enum MenuRoom {
     public static func leftFits(_ width: Double, free: Double?) -> Bool { free.map { width <= $0 } ?? true }
 }
 
-extension IslandGeometry {
-    /// Near the top of a screen without a notch, where the island would be: the pointer within
-    /// `radius` of the middle of the top edge. Points from the screen's bottom left.
-    public static func near(pointer: CGPoint, screen: CGRect, radius: CGFloat) -> Bool {
-        hypot(pointer.x - screen.midX, pointer.y - screen.maxY) <= radius
-    }
-}
-
 /// How much an event asks of you, from L0 to L4. The level alone decides how long the overlay
 /// keeps it, whether a pointer over it holds it, whether it is kept in Activity and whether it
 /// becomes a notification, so no event picks its own timing.
