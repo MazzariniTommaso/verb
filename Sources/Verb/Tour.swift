@@ -217,8 +217,8 @@ private struct TourCard: View {
             return (t("Models", "Modelli"), t("Where your words are recognized and tidied up: on this Mac, as they are by default, or with a server or a subscription you already have, such as Claude or Codex.",
                                               "Dove le tue parole vengono riconosciute e messe in bella: su questo Mac, come per impostazione predefinita, oppure con un server o un abbonamento che hai già, come Claude o Codex."))
         case .page(.settings):
-            return (t("Settings", "Impostazioni"), t("Your keys, the overlay’s style, “Hey \(model.settings.voiceOptions.spokenName)”, a writing style for each app and how long history is kept.",
-                                                     "I tuoi tasti, lo stile della capsula, “Ehi \(model.settings.voiceOptions.spokenName)”, uno stile di scrittura per ogni app e per quanto tempo resta la cronologia."))
+            return (t("Settings", "Impostazioni"), t("Your keys, “Hey \(model.settings.voiceOptions.spokenName)”, a writing style for each app and how long history is kept.",
+                                                     "I tuoi tasti, “Ehi \(model.settings.voiceOptions.spokenName)”, uno stile di scrittura per ogni app e per quanto tempo resta la cronologia."))
         case .footer:
             return (t("Always in view", "Sempre sott’occhio"), t("Here you see whether anything leaves this Mac, whether Verb listens for its name, and which keys dictate.",
                                                                  "Qui vedi se qualcosa esce da questo Mac, se Verb ascolta il suo nome e con quali tasti detti."))

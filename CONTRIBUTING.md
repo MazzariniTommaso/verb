@@ -29,7 +29,7 @@ These are what make Verb trustworthy. A change that breaks one of them won't be 
 ```sh
 bash scripts/build.sh            # release/Verb.app
 open release/Verb.app
-swift test                       # 253 tests
+swift test                       # 283 tests
 ```
 
 - `scripts/build.sh` refuses to run while Verb is open. Quit it first with `osascript -e 'tell application id "app.verb.dictation" to quit'`.
@@ -79,7 +79,7 @@ Views bind to the accessor (`$model.settings.duckAudio`). `AppModel.persistSetti
 - **Accessibility.**
   - Icon-only controls get a label.
   - Buttons answer across at least `Sizing.controlMin` (44 pt), whatever they look like; `VerbButtonStyle` does it. The overlay's compact controls and segmented controls are sized to what surrounds them, and the sidebar is a Mac source list: rows 32 pt tall, 36 apart, the whole row answering.
-  - The overlay speaks in symbols on its row: what is happening on the left, a number, a key or a control on the right. Its sentences appear only when it opens, at 440 pt wide; a text or an answer opens into the box of 440 × 253 pt and scrolls inside it.
+  - The overlay speaks in symbols on its row: what is happening on the left, a number, a key or a control on the right. Its sentences appear only when it opens, at 440 pt wide, as one message with at most one action; an answer opens into the box of 440 × 253 pt and scrolls inside it.
   - Status is never shown by colour alone.
   - Animations respect Reduce Motion.
   - The window works from its minimum size, 720 × 560, to its largest, 1600 × 1200, with the whole sidebar and with its icons alone.
