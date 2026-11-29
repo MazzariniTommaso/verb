@@ -114,10 +114,9 @@ struct FailedMeeting: Identifiable, Equatable {
     var id: URL { folder }
 }
 
-/// How the last dictation ended, so the overlay can show a tick, a warning or nothing.
-/// `copied` means the copy key put the last dictation on the clipboard; `copyOnly` means the
+/// How the last dictation ended, so the overlay can say so or stay quiet. `copyOnly` means the
 /// text was not pasted and waits as the last dictation, for the paste-last and copy keys.
-enum Outcome { case none, delivered, copied, copyOnly, failed, cancelled, empty
+enum Outcome { case none, delivered, copyOnly, failed, cancelled, empty
     /// A word went into the dictionary. `status` says which.
     case learned
     /// Something couldn't start, such as a voice edit with nothing selected. `status` says what.
@@ -258,12 +257,6 @@ struct SheetWriting: Equatable {
     var learner: Task<Void, Never>?
     /// The answer to a request made with the command keys, or what an action found, in a card over the overlay.
     @Published var answer: AnswerCard?
-    /// A dictation that found no field, waiting in the overlay's box until it is copied or closed.
-    @Published var pasteBox: String?
-    /// The box's text went on the clipboard: it says so, then closes.
-    @Published var pasteCopied = false
-    /// The last text went in with the paste key, for the overlay's symbol.
-    @Published var pastedLast = false
     /// The session began with the ask keys: what is said is a question, answered in the box.
     @Published var askingOnly = false
     /// The questions and answers while the box stays open, so the next question follows on.
@@ -280,8 +273,8 @@ struct SheetWriting: Equatable {
     var coachTask: Task<Void, Never>?
     /// Seconds left before a hands-free dictation finishes on silence, in its last few.
     @Published var silenceLeft: Int?
-    /// The overlay has shown how the last dictation ended: the notch style shrinks to its drop.
-    @Published var overlayResting = false
+    /// The overlay has said how the last dictation ended, and has gone: it is not said again.
+    @Published var messageSaid = false
     /// The window of the field the keys went down in, for the overlay to choose its screen once.
     /// The overlay takes it as it appears; without one it goes where the pointer is.
     var overlayWindow: CGRect?
@@ -301,10 +294,10 @@ struct SheetWriting: Equatable {
     var ahead: TranscriptAhead?
     /// The site in the browser the dictation is for, when the browser shows one Verb knows.
     var sessionSite: Site?
-    /// Where the answer can go, and whether Return and Escape act on the card: until another key or a click.
+    /// Where the answer can go, and whether Return and Escape act on the box: until another key or a click.
     var answerTarget: TextTarget?
     var answerArmed = false
-    /// Whether a key or a click has come since the box or the card appeared.
+    /// Whether a key or a click has come since the box appeared.
     var cardKeys = ArmedKeys()
     /// The keys held for the dictation, voice edit or request being recorded.
     private var heldKeys: KeyBinding?
@@ -332,11 +325,16 @@ struct SheetWriting: Equatable {
     private var codeProjects: [String: CodeProject] = [:]
     /// The project of the editor or terminal being dictated into, and whether mentions take paths (terminals do).
     private var sessionCode: (root: String?, paths: Bool)?
-    @Published var outcome: Outcome = .none { didSet { if outcome != oldValue { logEnding() } } }
+    @Published var outcome: Outcome = .none { didSet { messageSaid = false; if outcome != oldValue { logEnding() } } }
     /// What the overlay said that a glance could miss (Activity), kept in `activity.json`.
     private(set) var activity = ActivityLog()
     /// Whether the dictation that just failed or was cancelled left a recording History can retry.
     @Published var keptRecording = false
+    /// The dictation that failed, for the overlay's Retry.
+    var failedID: UUID?
+    /// You pressed Verb's keys while something blocks dictation: the overlay says what, for a few seconds.
+    @Published var blockedPressed: OverlayFacts.Blocked?
+    private var blockedPressedEnd: Task<Void, Never>?
     /// The dictation keys went down while the last dictation was still being written: nothing
     /// records, and the overlay says so for a moment.
     @Published var pressedWhileBusy = false
@@ -385,8 +383,6 @@ struct SheetWriting: Equatable {
     @Published var accessibilityGranted = false
     /// An app holding secure input, which keeps Verb's keys from Verb; empty when it can't be named.
     @Published var keysBlockedBy: String?
-    /// A blocked state drawn by the snapshot renderer, which runs no services.
-    var blockedPreview: OverlayFacts.Blocked?
     /// The blocked state last shown, so each occurrence is said once.
     private var blockedShown: OverlayFacts.Blocked?
     /// Verb turned the Mac's sound down for this dictation: the overlay shows it.
@@ -599,10 +595,9 @@ struct SheetWriting: Equatable {
         hotkeys.onClash = { [weak self] message in self?.notify(message) }
         hotkeys.onLoneModifiers = { [weak self] modifiers, held in self?.lonePress(modifiers, held: held) }
         hotkeys.onTypedLong = { [weak self] count in self?.typedLong(count) }
-        hotkeys.isAnswerArmed = { [weak self] in self?.answerArmed == true && (self?.answer != nil || self?.pasteBox != nil) }
+        hotkeys.isAnswerArmed = { [weak self] in self?.answerArmed == true && self?.answer != nil }
         hotkeys.onAnswerKey = { [weak self] key in
             guard let self else { return }
-            if self.pasteBox != nil { if key == 53 { self.closePasteBox() } else { self.copyPasteBox() }; return }
             if key == 53 { self.closeAnswer() } else { self.useAnswer() }
         }
         hotkeys.onAnyOtherKey = { [weak self] in self?.cardKeys.inputCame(); self?.answerArmed = false }
@@ -697,20 +692,18 @@ struct SheetWriting: Equatable {
     }
     /// What keeps dictation from starting, once the welcome is done; nil when nothing does.
     var blockedState: OverlayFacts.Blocked? {
-        if let blockedPreview { return blockedPreview }
         guard services, settings.onboardingComplete else { return nil }
         if !accessibilityGranted { return .accessibility }
         if keysBlockedBy != nil { return .secureInput }
         if !microphoneGranted { return .microphone }
         return nil
     }
-    /// A blocked state that begins or ends shows on the overlay without a key press, and a
-    /// beginning is also sent to Notification Centre, once.
+    /// A blocked state that begins is sent to Notification Centre once, and kept in Activity. The
+    /// menu bar shows it for as long as it lasts; the overlay says it only when you press Verb's keys.
     private func announceBlocked() {
         let now = blockedState
         guard now != blockedShown else { return }
         blockedShown = now
-        flashOutcome?()
         if now != nil {
             logActivity(blockedSentence(Lang(language: .english)) ?? "", level: .blocking)
             SystemNotice.post(blockedSentence(lang) ?? "")
@@ -725,7 +718,7 @@ struct SheetWriting: Equatable {
     }
     /// How a dictation ended, when its level asks to be kept: a sentence to read, or a failure.
     private func logEnding() {
-        var facts = OverlayFacts(); facts.ending = endingFact
+        var facts = OverlayFacts(); facts.message = endingMessage
         logActivity(status, level: EventLevel.of(facts), dictation: runningRecordID ?? activeRecord?.id)
     }
     func requestMicrophone() { Task { _ = await AVCaptureDevice.requestAccess(for: .audio); refreshPermissions() } }
@@ -900,6 +893,8 @@ struct SheetWriting: Equatable {
     /// `withPhrase` is false when the phrase was said alone and the recording starts after it.
     func begin(_ mode: CaptureMode = .dictation, byVoice: Bool = false, from position: Int? = nil, withPhrase: Bool = true) {
         guard !busy || canStartWhileWriting(mode) else { return }
+        // Something blocks dictation, and the keys were pressed for it: the overlay says what.
+        if let reason = blockedState, reason != .microphone { saidBlocked(reason); return }
         if settings.speechProvider == .onDevice && !speechInstalled {
             // Already on its way: how far, and nothing else to do.
             if downloadingSpeech { hint("The speech model is still downloading (\(Int(downloadProgress * 100))%)."); return }
@@ -941,9 +936,6 @@ struct SheetWriting: Equatable {
         // Only the ask keys themselves take questions alone; the edit keys turned into a request still act and write.
         askingOnly = requested == .ask
         heldKeys = requested == .dictation ? settings.keyOptions.dictation : requested == .command ? settings.keyOptions.voiceEdit : settings.keyOptions.ask
-        // A dictation waiting in the box is already in History: Activity says so.
-        if pasteBox != nil { logActivity("A dictation waiting in the box was replaced. It is in History.", level: .read) }
-        pasteBox = nil; pasteCopied = false; pastedLast = false
         meetingOffer = nil
         sessionSite = mode == .command ? nil : SiteReader.site(of: target)
         if case .recording(let started) = meeting { dictationInMeeting = Date().timeIntervalSince(started) }
@@ -962,7 +954,7 @@ struct SheetWriting: Equatable {
             guard operation == id else { return }
             guard !Task.isCancelled else { resetRecording(); return }
             refreshPermissions()
-            guard granted else { notify("Enable Microphone for Verb in System Settings → Privacy & Security."); status = "Microphone access is off"; outcome = .failed; resetRecording(); return }
+            guard granted else { notify("Enable Microphone for Verb in System Settings → Privacy & Security."); status = "Microphone access is off"; resetRecording(); saidBlocked(.microphone); return }
             // The keys came up while macOS asked for the microphone: the first time, that is no cancel.
             if stopWhenReady {
                 if asked { status = "Microphone allowed. Hold the dictation keys and speak."; outcome = .hint } else { status = "Recording cancelled"; outcome = .cancelled }
@@ -1054,6 +1046,7 @@ struct SheetWriting: Equatable {
             record.status = .failed; record.error = error.localizedDescription
             do { try finalizeStorage(&record, settings: sessionSettings ?? settings) } catch { notify(error.localizedDescription) }
         }
+        failedID = activeRecord?.id
         keptRecording = activeRecord?.mode == .dictation && (activeRecord?.audioName.flatMap { paths.audioURL($0) }.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
         status = "Recording failed"; outcome = .failed
         reloadHistory(); notify(error.localizedDescription); resetRecording()
@@ -1406,12 +1399,7 @@ struct SheetWriting: Equatable {
                 }
                 // A retry from History writes there: its text is in the entry, and on the paste key.
                 status = record.delivery; outcome = record.delivery == TextInserter.retried ? .delivered : Outcome.of(delivery: record.delivery)
-                // Nowhere for it to go: the text waits in the overlay's box, with Copy.
-                // While the next dictation is being said, the box waits: the overlay shows the recording, and the keys stay its own.
-                if outcome == .copyOnly, record.mode == .dictation, !output.isEmpty {
-                    if pasteBox != nil { logActivity("A dictation waiting in the box was replaced. It is in History.", level: .read) }
-                    pasteBox = output; pasteCopied = false; cardKeys.appeared(); answerArmed = recordingPhase == .idle
-                }
+                // Nowhere for it to go: the text waits as the last dictation, and the overlay says so.
                 if let warning { notify(warning) }
                 try finalizeStorage(&record, settings: snapshot)
                 if DictationStats.counts(record), !wasCompleted { stats.add(record); try? JSONStore.save(stats, to: paths.stats); noticeRecurringNames() }
@@ -1435,6 +1423,7 @@ struct SheetWriting: Equatable {
                 record.error = cancelled ? "Processing was cancelled." : error.localizedDescription
                 if !record.rawText.isEmpty, record.mode != .command { record.text = record.rawText; latestText = record.rawText; latestOriginal = record.rawText }
                 do { try finalizeStorage(&record, settings: snapshot) } catch { notify(error.localizedDescription) }
+                failedID = record.id
                 keptRecording = record.mode != .command && snapshot.retention != .none && record.audioName != nil
                 // Escape while it is written: the words stay in History, and Restore offers them for a few seconds.
                 if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept, target: target, settings: snapshot, library: words, terms: terms, code: code) }
@@ -1517,8 +1506,6 @@ struct SheetWriting: Equatable {
         if let from = dictationInMeeting, case .recording(let started) = meeting { meetingDictations.append(from...max(from, Date().timeIntervalSince(started) + 1)) }
         dictationInMeeting = nil
         ahead?.cancel(); ahead = nil; silenceLeft = nil; sessionSite = nil
-        // A box that waited while it was said shows now, and its keys are the box's again.
-        if pasteBox != nil, !pasteCopied, cardKeys.mayArm { answerArmed = true }
         scheduleIdleUnload()
     }
     /// Everything is over: the recording and the writing, as when a voice edit, a request or a paste ends.
@@ -1558,18 +1545,16 @@ struct SheetWriting: Equatable {
     }
     func pasteLast() {
         guard !busy, !latestText.isEmpty else { return }
-        // Pasted where you clicked: the box that held it has done its job.
-        pasteBox = nil; pasteCopied = false
         // Verb's own fields take it directly, as they take a dictation.
         if let editor = ownEditor {
-            editor.insert(latestText); status = editor.delivery; outcome = .delivered; pastedLast = true
+            editor.insert(latestText); status = editor.delivery; outcome = .delivered
             flashOutcome?(); return
         }
         let target = TextTarget.capture(), text = latestText
         setPhase(.inserting)
         activeTask = Task {
             defer { reset() }
-            do { status = try await inserter.insert(text, target: target, late: { self.pasteTakenLate(nil, app: target?.appName ?? "") }); outcome = Outcome.of(delivery: status); pastedLast = outcome == .delivered }
+            do { status = try await inserter.insert(text, target: target, late: { self.pasteTakenLate(nil, app: target?.appName ?? "") }); outcome = Outcome.of(delivery: status) }
             catch { if !Task.isCancelled { notify(error.localizedDescription); status = "Couldn't paste"; outcome = .failed } }
         }
     }
@@ -1578,22 +1563,16 @@ struct SheetWriting: Equatable {
         let note = TextInserter.notTaken(app), sent = "Paste sent to \(app)"
         if phase == .idle, status == note {
             status = sent; outcome = .delivered
-            // The text went in after all: the box offering to copy it would only paste it twice.
-            if pasteBox != nil { closePasteBox() }
         }
         guard let id, var record = try? store.all().first(where: { $0.id == id }), record.delivery == note else { return }
         record.delivery = sent
         do { try store.save(record); reloadHistory() } catch { notify(error.localizedDescription) }
     }
     func copy(_ text: String) { inserter.copy(text); status = "Copied to clipboard"; Announcer.say(lang("Copied", "Copiato")) }
-    /// The copy shortcut: the last dictation goes on the clipboard, and the overlay says so.
+    /// The copy shortcut: the last dictation goes on the clipboard.
     func copyLast() {
-        guard !busy else { return }
-        // The box open with a dictation that found no field: the copy keys copy it.
-        if pasteBox != nil { copyPasteBox(); return }
-        guard !latestText.isEmpty else { return }
-        copy(latestText); outcome = .copied; pastedLast = false
-        flashOutcome?()
+        guard !busy, !latestText.isEmpty else { return }
+        copy(latestText)
     }
     func delete(_ record: DictationRecord) {
         guard !busy else { return }
@@ -1735,6 +1714,22 @@ struct SheetWriting: Equatable {
             // While Settings listens, nothing was registered yet: a clash is only known once it stops.
             if !hotkeys.suspended, notice?.hasSuffix("Choose another shortcut in Settings.") == true { notice = nil }
         } catch { notify(error.localizedDescription) }
+    }
+    /// You pressed Verb's keys and something blocks them: the overlay says what, for a few seconds.
+    private func saidBlocked(_ reason: OverlayFacts.Blocked) {
+        blockedPressed = reason
+        blockedPressedEnd?.cancel()
+        blockedPressedEnd = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((EventLevel.read.seconds ?? 6) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.blockedPressed = nil
+        }
+        flashOutcome?()
+    }
+    /// Retry in the overlay: the recording of the dictation that failed is written down again.
+    func retryFailed() {
+        guard let id = failedID, let record = history.first(where: { $0.id == id }) else { return }
+        retry(record)
     }
     /// A short message in the overlay, where you are looking, for something that couldn't start.
     /// The window's banner is kept for what has to be settled in Verb.

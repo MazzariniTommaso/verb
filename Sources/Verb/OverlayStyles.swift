@@ -2,18 +2,13 @@ import AppKit
 import SwiftUI
 import VerbCore
 
-// The overlay in its two positions. At the top it hangs from the notch, or sits below the menu bar;
-// at the bottom it stands above the Dock and opens upward. Both show the same scene: on their row
-// only symbols, numbers and keys, and words only once they open.
+// The overlay stands at the bottom of the screen, above the Dock, and opens upward. On its row it
+// shows only symbols, numbers and keys; words appear only once it opens.
 
 /// Whether the pointer is over the overlay. The panel never becomes key, where SwiftUI's own
 /// hover tracking can't be relied on, so the host view follows the pointer and says so here.
 @MainActor final class OverlayHover: ObservableObject {
     @Published var inside = false
-    /// The screen the overlay is on, for the top position: its notch, or none.
-    @Published var island = IslandGeometry()
-    /// The room left of the notch the menus of the app in front leave free; nil when unknown.
-    @Published var leftRoom: CGFloat?
 }
 
 /// The overlay's host view: it notices the pointer entering and leaving the panel whatever app
@@ -32,16 +27,14 @@ final class OverlayHostingView<Content: View>: NSHostingView<Content> {
     override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); hover?.inside = false }
 }
 
-/// The overlay in the position chosen in Settings, at its own size: the panel fits around it.
+/// The overlay at its own size: the panel fits around it.
 struct OverlayView: View {
     @EnvironmentObject var model: AppModel
     let meter: LevelMeter
     var body: some View {
-        Group {
-            if model.settings.overlayPosition == .top { NotchOverlay(meter: meter) } else { CapsuleOverlay(meter: meter) }
-        }
-        .fixedSize()
-        .environment(\.lang, model.lang)
+        CapsuleOverlay(meter: meter)
+            .fixedSize()
+            .environment(\.lang, model.lang)
     }
 }
 
@@ -54,21 +47,23 @@ struct OverlaySizeKey: PreferenceKey {
 struct OverlayRoot: View {
     @EnvironmentObject var model: AppModel
     let meter: LevelMeter
-    let resized: (CGSize, CGFloat?) -> Void
-    @State private var size = CGSize.zero
-    @State private var notchOffset: CGFloat?
+    let resized: (CGSize) -> Void
     var body: some View {
         OverlayView(meter: meter)
             .background(GeometryReader { Color.clear.preference(key: OverlaySizeKey.self, value: $0.size) })
-            .onPreferenceChange(OverlaySizeKey.self) { size = $0; resized($0, notchOffset) }
-            .onPreferenceChange(OverlayAnchorKey.self) { notchOffset = $0; resized(size, $0) }
-            // The top hangs from the top edge while the panel catches up with its size; the
-            // bottom keeps its bottom edge, and grows upward.
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.settings.overlayPosition == .top ? .top : .bottom)
+            .onPreferenceChange(OverlaySizeKey.self) { resized($0) }
+            // It keeps its bottom edge while the panel catches up with its size, and grows upward.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 }
 
-// MARK: - At the bottom of the screen
+/// The overlay's own surface over other apps.
+struct OverlaySurface<S: InsettableShape>: ViewModifier {
+    let shape: S
+    func body(content: Content) -> some View {
+        content.background(Palette.surfaceOverlay, in: shape).overlay(shape.strokeBorder(Palette.borderStrong.opacity(0.45)))
+    }
+}
 
 /// The overlay at the bottom: a capsule above the Dock with the red dot, the voice and the time
 /// while you speak. Anything else is a symbol in the same capsule, and words open it upward.
@@ -76,17 +71,15 @@ struct CapsuleOverlay: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var hover: OverlayHover
     let meter: LevelMeter
-    @State private var fresh = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         let t = model.lang
-        let scene = OverlayScene.of(model.overlayFacts(hovering: hover.inside, fresh: fresh))
+        let scene = OverlayScene.of(model.overlayFacts())
         Group {
             if scene.isOpen { open(scene).accessibilityElement(children: .contain).accessibilityLabel("Verb") }
             else if !scene.isEmpty { closed(scene).compactAccessibility(model, t) }
             else { Color.clear.frame(width: 1, height: 1) }
         }
-        .modifier(MessageFreshness(fresh: $fresh))
         .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: scene)
     }
 
@@ -110,25 +103,35 @@ struct CapsuleOverlay: View {
         }
     }
 
-    /// Open: one shape that grows upward, the words on top and the row at the bottom, still.
+    /// Open: one shape that grows upward, the words on top and the row at the bottom, still. A
+    /// message with no row of its own is one line: the sentence, its action, and a way to close.
     private func open(_ scene: OverlayScene) -> some View {
-        let box = scene.body == .paste || scene.body == .answer
+        let box = scene.body == .answer
         return VStack(spacing: 0) {
-            OverlayBody(body_: scene.body)
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, Space.xs)
-                .frame(maxWidth: .infinity, maxHeight: box ? .infinity : nil, alignment: .topLeading)
-            Group {
-                if recording, scene.lead == .recording || scene.lead == .editing, scene.body != .answer { row(scene, open: true) }
-                else {
-                    HStack(spacing: Space.sm) {
-                        if scene.lead != nil { SceneLead(scene: scene, meter: meter) }
-                        Spacer(minLength: 0)
-                        TrailContent(trail: scene.trail)
-                    }
-                    .padding(.leading, 18).padding(.trailing, scene.trail == .none ? 18 : 8)
+            if scene.lead == nil {
+                HStack(spacing: Space.sm) {
+                    OverlayBody(body_: scene.body)
+                    TrailContent(trail: scene.trail)
                 }
+                .padding(.leading, 20).padding(.trailing, scene.trail == .none ? 20 : 8)
+                .frame(minHeight: Self.height + 12)
+            } else {
+                OverlayBody(body_: scene.body)
+                    .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, Space.xs)
+                    .frame(maxWidth: .infinity, maxHeight: box ? .infinity : nil, alignment: .topLeading)
+                Group {
+                    if recording, scene.lead == .recording || scene.lead == .editing, scene.body != .answer { row(scene, open: true) }
+                    else {
+                        HStack(spacing: Space.sm) {
+                            SceneLead(scene: scene, meter: meter)
+                            Spacer(minLength: 0)
+                            TrailContent(trail: scene.trail)
+                        }
+                        .padding(.leading, 18).padding(.trailing, scene.trail == .none ? 18 : 8)
+                    }
+                }
+                .frame(height: Self.height)
             }
-            .frame(height: Self.height)
         }
         .frame(width: Sizing.overlayOpenWidth, height: box ? Sizing.overlayBoxHeight : nil)
         .overlaySurface(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
@@ -187,7 +190,6 @@ struct OutcomeIcon: View {
         case .delivered: Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(asSaid ? Palette.warning : Palette.success)
         // Not pasted: the text waits as the last dictation, which is no success.
         case .copyOnly: Image(systemName: "exclamationmark.circle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.warning)
-        case .copied: Image(systemName: "doc.on.clipboard").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.success)
         case .failed: Image(systemName: "exclamationmark.triangle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.warning)
         case .cancelled: Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textSecondary)
         case .empty: Image(systemName: "mic.slash").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.textSecondary)
@@ -281,7 +283,6 @@ extension AppModel {
         case .idle:
             switch outcome {
             case .delivered: return asSaid ? t("Pasted as said", "Incollata com’era") : t.count(latestText.split(whereSeparator: \.isWhitespace).count, "word", "words", "parola", "parole")
-            case .copied: return t("Copied · press ⌘\u{00A0}V", "Copiata · premi ⌘\u{00A0}V")
             case .copyOnly:
                 // The reason first, as the note says it, then the way to paste it.
                 let reason = t.message(status).components(separatedBy: " · ").first ?? t("Not pasted", "Non incollata")

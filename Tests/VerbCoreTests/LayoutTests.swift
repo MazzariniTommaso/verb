@@ -76,34 +76,7 @@ final class PageLayoutTests: XCTestCase {
     }
 }
 
-final class IslandGeometryTests: XCTestCase {
-    /// A 14-inch MacBook Pro at its default scale, and a 27-inch display without a menu bar.
-    private let laptop = IslandGeometry.screen(width: 1512, left: CGSize(width: 663.5, height: 32), right: CGSize(width: 663.5, height: 32), safeTop: 32, menuBar: 33)
-    private let display = IslandGeometry.screen(width: 1920, left: nil, right: nil, safeTop: 0, menuBar: 0)
-
-    func testTheNotchIsFoundBetweenTheFreeAreas() {
-        XCTAssertEqual(laptop.notch, CGSize(width: 185, height: 32))
-        XCTAssertEqual(laptop.center, 756)
-        XCTAssertTrue(laptop.hasNotch)
-        XCTAssertEqual(laptop.band, 33, "the menu bar's height, so no strip shows under the wings")
-        XCTAssertEqual(IslandGeometry.screen(width: 1512, left: CGSize(width: 663.5, height: 32), right: CGSize(width: 663.5, height: 32), safeTop: 32, menuBar: 0).band, 32, "a hidden menu bar")
-        XCTAssertNil(display.notch)
-        XCTAssertEqual(display.center, 960)
-        XCTAssertEqual(display.band, 0)
-        // Free areas without a safe inset, or that leave no gap, are not a notch.
-        XCTAssertNil(IslandGeometry.screen(width: 1512, left: CGSize(width: 663.5, height: 32), right: CGSize(width: 663.5, height: 32), safeTop: 0, menuBar: 33).notch)
-        XCTAssertNil(IslandGeometry.screen(width: 1512, left: CGSize(width: 756, height: 32), right: CGSize(width: 756, height: 32), safeTop: 32, menuBar: 33).notch)
-    }
-
-    func testAnOffCentreNotchKeepsTheIslandOnIt() {
-        let skewed = IslandGeometry.screen(width: 1000, left: CGSize(width: 400, height: 30), right: CGSize(width: 400, height: 30), safeTop: 30, menuBar: 30)
-        XCTAssertEqual(skewed.center, 500)
-        let shifted = IslandGeometry.screen(width: 1000, left: CGSize(width: 420, height: 30), right: CGSize(width: 380, height: 30), safeTop: 30, menuBar: 30)
-        XCTAssertEqual(shifted.center, 520)
-        XCTAssertEqual(shifted.left(for: 300), 370)
-        XCTAssertEqual(shifted.left(for: 300, notchOffset: 50), 470, "only the right wing: the notch is at the island's left")
-    }
-
+final class OverlayScreenTests: XCTestCase {
     func testTheOverlayStandsOnTheScreenOfTheFieldsWindow() {
         let mac = CGRect(x: 0, y: 0, width: 1512, height: 982), external = CGRect(x: 1512, y: -98, width: 1920, height: 1080)
         let screens = [mac, external]

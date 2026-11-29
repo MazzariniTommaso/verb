@@ -2,42 +2,26 @@ import AppKit
 import SwiftUI
 import VerbCore
 
-// The overlay's pieces, the same in every style: the symbol for what is happening, what goes
-// beside it (a time, a key, a control), and what it says once it opens. The notch draws them on
-// black; the capsules at the bottom on the overlay's own surface.
+// The overlay's pieces: the symbol for what is happening, what goes beside it (a time, a control),
+// and what it says once it opens, drawn on the overlay's own surface at the bottom of the screen.
 
 extension AppModel {
-    /// What is going on, as the overlay reads it. `hovering` is the pointer over the overlay;
-    /// `fresh`, a message still in its first seconds.
-    func overlayFacts(hovering: Bool, fresh: Bool) -> OverlayFacts {
+    /// What is going on, as the overlay reads it.
+    func overlayFacts() -> OverlayFacts {
         var facts = OverlayFacts()
         switch phase {
         case .idle: facts.activity = .idle
         case .authorizing, .recording: facts.activity = .recording
         default: facts.activity = .working
         }
-        facts.mode = activeMode == .command ? .edit : askingOnly || activeMode == .ask ? .ask : .dictation
-        if case .transform = rewrite { facts.rewriting = true } else if rewrite == .voiceEdit { facts.rewriting = true }
+        facts.mode = activeMode == .command ? .edit : askingOnly || activeMode == .ask ? .request : .dictation
         let words = livePreview
         facts.words = settings.livePreview && phase == .recording && !(words.settled.isEmpty && words.tentative.isEmpty)
         facts.silenceLeft = phase == .recording ? silenceLeft : nil
-        facts.armedCancel = cancelArmed && phase == .recording
-        facts.waitBusy = pressedWhileBusy
         facts.writingBehind = writingBehind
-        facts.ending = endingFact
-        // Once the island has gone back to rest, how the last dictation ended has been said.
-        if overlayResting, phase == .idle { facts.ending = .none }
-        facts.restorable = canRestore
-        if phase == .idle {
-            facts.prompt = meetingOffer != nil ? .meetingOffer : meetingEnded != nil ? .callEnded : coach != nil ? .coach : pendingSuggestion != nil ? .suggestion : nil
-        }
         facts.answer = answer != nil || ((askingOnly || activeMode == .ask) && phase != .idle)
-        facts.paste = pasteBox != nil
-        facts.pasteCopied = pasteCopied
         facts.meeting = meetingFact
-        facts.blocked = blockedState
-        facts.hovering = hovering
-        facts.messageFresh = fresh
+        facts.message = messageFact
         return facts
     }
 
@@ -48,41 +32,44 @@ extension AppModel {
         case .writing: .writing
         }
     }
-    /// A meeting is being recorded or written down: the overlay stays in view, whatever its position.
+    /// A meeting is being recorded or written down: the overlay stays in view.
     var meetingActive: Bool { meetingFact.staysInView }
 
-    /// How the last dictation or action ended, as the overlay reads it.
-    var endingFact: OverlayFacts.Ending {
+    /// The sentence the overlay says now, if it has one. While you speak or Verb writes, only what
+    /// is about that; once it is quiet, what you pressed the keys for, then how the last dictation ended.
+    var messageFact: OverlayFacts.Message? {
+        switch phase {
+        case .authorizing, .recording: return cancelArmed ? .escapeAgain : nil
+        case .idle: break
+        default: return pressedWhileBusy ? .stillWriting : nil
+        }
+        if let reason = blockedPressed { return .blocked(reason) }
+        if pendingSuggestion != nil { return .wordOffer }
+        return messageSaid ? nil : endingMessage
+    }
+
+    /// How the last dictation or action ended, as a message; nil when the text in the field says it all.
+    var endingMessage: OverlayFacts.Message? {
         switch outcome {
-        case .none: .none
-        case .delivered: asSaid ? .asSaid : pastedLast ? .pasted : .delivered
-        case .copied: .copied
+        case .none: nil
+        case .delivered: asSaid ? .hint : nil
         case .copyOnly: .notPasted
-        case .failed: .failed
-        case .cancelled: .cancelled
-        case .empty: .empty
-        case .hint: .hint
-        case .learned: .learned
+        case .failed: .failed(retry: keptRecording && failedID != nil)
+        case .cancelled: canRestore ? .cancelled : nil
+        case .empty: .nothingHeard
+        case .hint, .learned: .hint
         }
     }
 
     /// What stops dictation, in one sentence, for the overlay and its notification.
-    func blockedSentence(_ t: Lang) -> String? {
-        switch blockedState {
-        case .accessibility?: return t("Keys off: Accessibility isn’t allowed", "Tasti spenti: Accessibilità non consentita")
-        case .secureInput?:
+    func blockedSentence(_ t: Lang) -> String? { blockedState.map { blockedSentence($0, t) } }
+    func blockedSentence(_ reason: OverlayFacts.Blocked, _ t: Lang) -> String {
+        switch reason {
+        case .accessibility: return t("Keys off: Accessibility isn’t allowed", "Tasti spenti: Accessibilità non consentita")
+        case .secureInput:
             guard let app = keysBlockedBy, !app.isEmpty else { return t("Another app is blocking the keys", "Un’altra app blocca i tasti") }
             return t("\(app) is blocking the keys", "\(app) blocca i tasti")
-        case .microphone?: return t("Verb can’t hear: allow the microphone", "Verb non sente: consenti il microfono")
-        case nil: return nil
-        }
-    }
-    /// The button that fixes it, where there is one: secure input is the other app's to release.
-    func blockedRemedy(_ t: Lang) -> (title: String, run: () -> Void)? {
-        switch blockedState {
-        case .accessibility?: return (t("Allow Accessibility", "Consenti l’Accessibilità"), { self.requestAccessibility() })
-        case .microphone?: return (t("Open Settings", "Apri Impostazioni"), { self.openMicrophoneSettings() })
-        case .secureInput?, nil: return nil
+        case .microphone: return t("Verb can’t hear: allow the microphone", "Verb non sente: consenti il microfono")
         }
     }
     func openMicrophoneSettings() {
@@ -90,52 +77,67 @@ extension AppModel {
     }
 
     /// The one sentence of a message.
-    func overlayMessage(_ t: Lang) -> String {
-        if cancelArmed { return t("Press Esc again to cancel", "Premi di nuovo Esc per annullare") }
-        if pressedWhileBusy { return t("Still writing the last one · speak again in a moment", "Scrivo ancora la precedente · riprova tra un attimo") }
-        switch outcome {
-        case .empty:
+    func overlaySentence(_ message: OverlayFacts.Message, _ t: Lang) -> String {
+        switch message {
+        case .escapeAgain: return t("Press Esc again to cancel", "Premi di nuovo Esc per annullare")
+        case .stillWriting: return t("Still writing the last one · speak again in a moment", "Scrivo ancora la precedente · riprova tra un attimo")
+        case .cancelled: return t("Dictation cancelled", "Dettatura annullata")
+        case .failed(let retry): return retry ? t("Didn’t work · recording saved", "Non riuscita · registrazione salvata") : t("Didn’t work · see Verb", "Non riuscita · vedi Verb")
+        case .blocked(let reason): return blockedSentence(reason, t)
+        case .wordOffer:
+            guard let entry = pendingSuggestion else { return "" }
+            return t("Add “\(entry.word)” to the dictionary?", "Aggiungo «\(entry.word)» al dizionario?")
+        case .nothingHeard:
             if startedByVoice { let name = settings.voiceOptions.spokenName; return t("No speech heard. Say “Hey \(name)”, then speak.", "Nessuna voce sentita. Di’ “Ehi \(name)”, poi parla.") }
             return t("No speech heard", "Nessuna voce sentita")
-        case .delivered where asSaid: return t("Pasted as said: the writing model didn’t answer", "Incollata com’era: il modello di scrittura non ha risposto")
-        default: return t.message(status)
+        case .notPasted:
+            // ⌃ ⌘ V is written as ⌃⌘V; a key with a name, such as Page Up, keeps its spaces.
+            let keys = settings.keyOptions.pasteLast.map { binding in binding.label.split(separator: " ").allSatisfy { $0.count == 1 } ? binding.label.replacingOccurrences(of: " ", with: "") : t.keys(binding.label) }
+            if status == TextInserter.keptNoField {
+                guard let keys else { return t("No text field", "Nessun campo di testo") }
+                return t("No text field. \(keys) pastes it.", "Nessun campo. \(keys) per incollare.")
+            }
+            // The reason first, as the note says it, then the way to paste it.
+            let reason = t.message(status).components(separatedBy: " · ").first ?? t("Not pasted", "Non incollata")
+            guard let keys else { return reason }
+            return reason + " · " + t("\(keys) pastes it", "\(keys) la incolla")
+        case .hint:
+            if outcome == .delivered, asSaid { return t("Pasted as said: the writing model didn’t answer", "Incollata com’era: il modello di scrittura non ha risposto") }
+            return t.message(status)
+        }
+    }
+    /// Words of the action button of a message.
+    func overlayActionTitle(_ action: OverlayFacts.Message.Action, _ t: Lang) -> String {
+        switch action {
+        case .restore: return t("Restore", "Ripristina")
+        case .retry: return t("Retry", "Riprova")
+        case .openSettings: return t("Open Settings", "Apri Impostazioni")
+        case .addWord: return t("Add", "Aggiungi")
+        }
+    }
+    func runOverlayAction(_ action: OverlayFacts.Message.Action) {
+        switch action {
+        case .restore: restoreCancelled()
+        case .retry: retryFailed()
+        case .openSettings: if blockedPressed == .microphone { openMicrophoneSettings() } else { requestAccessibility() }
+        case .addWord: if let entry = pendingSuggestion { acceptSuggestion(entry) }
         }
     }
 
     /// × on the overlay, or Escape on its box: whatever it shows goes.
     func dismissOverlay() {
         if answer != nil { closeAnswer(); return }
-        if pasteBox != nil { closePasteBox(); return }
-        if meetingOffer != nil { declineMeetingOffer(); return }
-        if meetingEnded != nil { keepCall(); return }
-        if coach != nil { endCoach(); return }
+        if blockedPressed != nil { blockedPressed = nil; flashOutcome?(); return }
         if let entry = pendingSuggestion { dismissSuggestion(entry); return }
         if canRestore { declineRestore(); return }
         outcome = .none; flashOutcome?()
     }
-
-    /// Copia in the box, Return, or the copy keys while it is open: the text goes on the
-    /// clipboard, the box says so, and closes a moment later.
-    func copyPasteBox() {
-        guard let text = pasteBox, !pasteCopied else { return }
-        copy(text); pasteCopied = true; answerArmed = false
-        let shown = text
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(Motion.linger * 1_000_000_000))
-            guard let self, self.pasteBox == shown, self.pasteCopied else { return }
-            self.pasteBox = nil; self.pasteCopied = false; self.outcome = .copied; self.flashOutcome?()
-        }
-    }
-    func closePasteBox() { pasteBox = nil; pasteCopied = false; answerArmed = false; flashOutcome?() }
 }
 
-/// The colours of the overlay where it is drawn: on the island's black, or on its own surface.
+/// The colours of the overlay, on its own surface.
 struct OverlayInk {
     let primary: Color, secondary: Color, tertiary: Color, accent: Color, fill: Color
-    static func of(island: Bool) -> OverlayInk {
-        island ? OverlayInk(primary: Palette.textOnNotch, secondary: Palette.textOnNotchSecondary, tertiary: Palette.textOnNotchSecondary.opacity(0.75), accent: Palette.accentOnNotch, fill: Palette.textOnNotch.opacity(0.14))
-               : OverlayInk(primary: Palette.textPrimary, secondary: Palette.textSecondary, tertiary: Palette.textTertiary, accent: Palette.accent, fill: Palette.fillHover)
-    }
+    static let standard = OverlayInk(primary: Palette.textPrimary, secondary: Palette.textSecondary, tertiary: Palette.textTertiary, accent: Palette.accent, fill: Palette.fillHover)
 }
 
 // MARK: - The voice
@@ -191,49 +193,27 @@ struct BreathingDot: View {
 
 // MARK: - Symbols, keys and controls
 
-/// The symbol for what is happening, on the left of the notch or first in the capsule.
+/// The symbol for what is happening, first in the capsule.
 struct LeadSymbol: View {
-    @EnvironmentObject var model: AppModel
     let lead: OverlayScene.Lead
     let meter: LevelMeter
-    @Environment(\.onIsland) private var onIsland
     var body: some View {
-        let ink = OverlayInk.of(island: onIsland)
+        let ink = OverlayInk.standard
         Group {
             switch lead {
-            case .mark, .answer: VerbMark(small: true).fill(ink.accent).frame(width: 16, height: 12)
-            case .recording, .asking: BreathingDot(meter: meter, color: ink.accent)
-            case .editing:
-                HStack(spacing: 2) { BreathingDot(meter: meter, color: ink.accent); symbol("pencil", ink.accent) }
+            case .answer: VerbMark(small: true).fill(ink.accent).frame(width: 16, height: 12)
+            case .recording: BreathingDot(meter: meter, color: ink.accent)
+            case .editing: symbol("pencil", ink.accent)
             case .working: InkDrops(width: 22, height: 14)
-            case .rewriting: symbol("pencil", ink.accent)
-            case .done(let asSaid): symbol("checkmark", asSaid ? Palette.warning : Palette.success, weight: .bold)
-            case .copied: symbol("doc.on.doc", ink.primary)
-            case .pasted: symbol("doc.on.clipboard", ink.primary)
-            case .notPasted: symbol("exclamationmark.circle", Palette.warning)
-            case .noSpeech: symbol("mic.slash", ink.secondary)
-            case .cancelled: symbol("xmark.circle", ink.secondary)
-            case .failed: symbol("exclamationmark.triangle", Palette.warning)
-            case .blocked: model.blockedState == .secureInput ? symbol("lock.fill", Palette.warning) : symbol("exclamationmark.triangle", Palette.warning)
-            case .hint: symbol("hand.point.up.left", Palette.warning)
-            case .learned: symbol("character.book.closed", Palette.success)
             case .meeting:
                 symbol("person.2", ink.primary).overlay(alignment: .topTrailing) { Circle().fill(ink.accent).frame(width: 7, height: 7).offset(x: 4, y: -2) }
             case .writingNotes: symbol("doc.text", ink.primary)
-            case .call: symbol("person.2.wave.2", ink.primary)
-            case .callEnded: symbol("phone.down", ink.primary)
-            case .coach: symbol(coachSymbol, ink.primary)
-            case .dictionary: symbol("character.book.closed", ink.primary)
-            case .paste: symbol("doc.on.clipboard", ink.primary)
             }
         }
         .accessibilityHidden(true)
     }
-    private var coachSymbol: String {
-        switch model.coach { case .click?: "cursorarrow.click"; case .done?: "checkmark"; default: "mic" }
-    }
-    private func symbol(_ name: String, _ color: Color, weight: Font.Weight = .medium) -> some View {
-        Image(systemName: name).font(.system(size: 13, weight: weight)).foregroundStyle(color)
+    private func symbol(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name).font(.system(size: 13, weight: .medium)).foregroundStyle(color)
     }
 }
 
@@ -259,9 +239,8 @@ struct SceneLead: View {
 /// A key drawn as a keycap, in the overlay's ink.
 struct OverlayKeycap: View {
     let label: String
-    @Environment(\.onIsland) private var onIsland
     var body: some View {
-        let ink = OverlayInk.of(island: onIsland)
+        let ink = OverlayInk.standard
         Text(label).font(Typeface.text(TypeSize.caption, .semibold)).foregroundStyle(ink.secondary).lineLimit(1).fixedSize()
             .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
             .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).strokeBorder(ink.secondary.opacity(0.45), lineWidth: 1))
@@ -284,9 +263,8 @@ struct OverlayControl: View {
     var size: CGFloat = 22
     let label: String
     let action: () -> Void
-    @Environment(\.onIsland) private var onIsland
     var body: some View {
-        let ink = OverlayInk.of(island: onIsland)
+        let ink = OverlayInk.standard
         Button(action: action) {
             ZStack {
                 Circle().fill(kind == .stop ? ink.primary.opacity(0.16) : ink.fill)
@@ -315,17 +293,14 @@ struct CountdownRing: View {
     }
 }
 
-/// What goes on the right: numbers, keys and controls, never words.
+/// What goes on the right: numbers and controls, never words.
 struct TrailContent: View {
     @EnvironmentObject var model: AppModel
     let trail: OverlayScene.Trail
-    @Environment(\.onIsland) private var onIsland
     var body: some View {
-        let t = model.lang, ink = OverlayInk.of(island: onIsland)
+        let t = model.lang, ink = OverlayInk.standard
         switch trail {
         case .none: EmptyView()
-        case .key:
-            if let keys = model.settings.keyOptions.dictation { OverlayKeys(binding: keys) }
         case .stop:
             HStack(spacing: Space.sm) {
                 Text(durationLabel(model.elapsed)).font(Typeface.text(TypeSize.body)).monospacedDigit().foregroundStyle(model.lastMinute ? Palette.warning : ink.primary)
@@ -344,8 +319,6 @@ struct TrailContent: View {
             }
         case .close:
             OverlayControl(kind: .close, label: t("Close", "Chiudi")) { model.dismissOverlay() }
-        case .copied:
-            Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.success).frame(width: 30, height: 30).accessibilityHidden(true)
         }
     }
 }
@@ -356,16 +329,15 @@ struct OverlayButton: View {
     var primary = false
     var symbol: String?
     let action: () -> Void
-    @Environment(\.onIsland) private var onIsland
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let ink = OverlayInk.of(island: onIsland)
+        let ink = OverlayInk.standard
         Button(action: action) {
             HStack(spacing: 5) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .bold)) }
                 Text(title).font(Typeface.text(TypeSize.footnote, .semibold))
             }
-            .foregroundStyle(primary ? (onIsland ? Color.black : Palette.surfaceOverlay) : ink.primary)
+            .foregroundStyle(primary ? Palette.surfaceOverlay : ink.primary)
             .padding(.horizontal, 12).frame(height: 26)
             .background(primary ? ink.primary : ink.fill, in: Capsule())
             .fixedSize()
@@ -377,14 +349,13 @@ struct OverlayButton: View {
 
 // MARK: - What it says, open
 
-/// What the overlay says once it opens: below the notch, or above the capsule's row.
+/// What the overlay says once it opens, above the capsule's row.
 struct OverlayBody: View {
     @EnvironmentObject var model: AppModel
     let body_: OverlayScene.Body
-    @Environment(\.onIsland) private var onIsland
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     var body: some View {
-        let t = model.lang, ink = OverlayInk.of(island: onIsland)
+        let t = model.lang, ink = OverlayInk.standard
         switch body_ {
         case .none: EmptyView()
         case .words(let edit):
@@ -392,18 +363,8 @@ struct OverlayBody: View {
                 if edit { caption(t("Edit", "Modifica"), ink) }
                 spoken(ink)
             }
-        case .silence:
-            VStack(alignment: .leading, spacing: 6) {
-                spoken(ink)
-                Text(t("Speak to go on", "Parla per continuare")).font(Typeface.text(TypeSize.caption)).foregroundStyle(ink.tertiary)
-            }
-        case .message:
-            Text(model.overlayMessage(t)).font(Typeface.text(TypeSize.body)).foregroundStyle(ink.primary)
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        case .choice: OverlayChoice()
-        case .paste: PasteBoxBody()
+        case .message(let message): MessageLine(message: message)
         case .answer: AnswerBoxBody()
-        case .detail: OverlayDetail()
         }
     }
     /// The words as they are heard: the settled ones in ink, the rest lighter.
@@ -446,122 +407,33 @@ enum LivePreviewText {
     }
 }
 
-/// A sentence with its buttons: a call to record, a call that ended, a step of the first
-/// dictation, a word to learn, a failure or a cancel.
-struct OverlayChoice: View {
+/// The one template for what Verb has to say: a symbol, one sentence, and at most one action.
+struct MessageLine: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.onIsland) private var onIsland
+    let message: OverlayFacts.Message
     var body: some View {
-        let t = model.lang
+        let t = model.lang, ink = OverlayInk.standard
         HStack(spacing: Space.sm) {
-            if let app = model.meetingOffer {
-                lines(t("Call on \(app)", "Chiamata su \(app)"), t("Record it and write the notes?", "Registrarla e scrivere le note?"))
-                OverlayButton(title: t("Record", "Registra"), primary: true) { model.acceptMeetingOffer() }
-            } else if let app = model.meetingEnded {
-                lines(t("Call on \(app) ended?", "Chiamata su \(app) finita?"), t("Stop and write the notes.", "Ferma e scrivi le note."))
-                OverlayButton(title: t("Stop", "Ferma"), primary: true) { model.endCall() }
-                OverlayButton(title: t("Keep going", "Continua")) { model.keepCall() }
-            } else if let step = model.coach {
-                lines(coachLine(step, t), nil)
-            } else if let entry = model.pendingSuggestion {
-                lines(t("Add “\(entry.word)” to the dictionary?", "Aggiungo «\(entry.word)» al dizionario?"),
-                      entry.heardAs.isEmpty ? t("You corrected it after the dictation", "L’hai corretta dopo la dettatura") : t("Verb wrote “\(entry.heardAs)”", "Verb aveva scritto «\(entry.heardAs)»"))
-                OverlayButton(title: t("Add", "Aggiungi"), primary: true) { model.acceptSuggestion(entry) }
-                OverlayButton(title: t("No", "No")) { model.dismissSuggestion(entry) }
-            } else if model.outcome == .failed {
-                let reason = model.keptRecording ? t("Recording saved: retry it from History.", "Registrazione salvata: riprovala dalla Cronologia.")
-                    : model.notice.map { t.message($0) }.flatMap { $0.components(separatedBy: ". ").first }
-                lines(t("The dictation didn’t work", "La dettatura non è riuscita"), reason)
-                OverlayButton(title: t("Why?", "Perché?")) { model.showProblem() }
-            } else if model.canRestore {
-                lines(t("Dictation cancelled", "Dettatura annullata"), nil)
-                OverlayButton(title: t("Restore", "Ripristina"), symbol: "arrow.uturn.backward") { model.restoreCancelled() }
-                    .help(t("Write down the dictation you just cancelled", "Trascrivi la dettatura appena annullata"))
-            }
+            if let symbol = Self.symbol(message) { Image(systemName: symbol.name).font(.system(size: 13, weight: .medium)).foregroundStyle(symbol.color).accessibilityHidden(true) }
+            Text(model.overlaySentence(message, t)).font(Typeface.text(TypeSize.body)).foregroundStyle(ink.primary)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Space.sm)
+            if let action = message.action { OverlayButton(title: model.overlayActionTitle(action, t), primary: true) { model.runOverlayAction(action) } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
-    private func coachLine(_ step: CoachStep, _ t: Lang) -> String {
-        let keys = model.settings.keyOptions.dictation.map { t.keys($0.label) } ?? "fn"
-        switch step {
-        case .click(let app, _): return t("In \(app), click where you write a message", "In \(app), clicca dove scrivi un messaggio")
-        case .speak: return t("Now hold \(keys) and say your message", "Ora tieni \(keys) e di’ il tuo messaggio")
-        case .done: return t("That’s it: it works the same in every app", "Ecco fatto: funziona così in ogni app")
-        }
-    }
-    private func lines(_ title: String, _ detail: String?) -> some View {
-        let ink = OverlayInk.of(island: onIsland)
-        return VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(Typeface.text(TypeSize.body, detail == nil ? .regular : .semibold)).foregroundStyle(ink.primary).lineLimit(1)
-            if let detail { Text(detail).font(Typeface.text(TypeSize.caption)).foregroundStyle(ink.secondary).lineLimit(1) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// What a symbol means, while the pointer is over it, with its button.
-struct OverlayDetail: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.onIsland) private var onIsland
-    var body: some View {
-        let t = model.lang, ink = OverlayInk.of(island: onIsland)
-        HStack(spacing: Space.sm) {
-            if model.busy {
-                Text(model.compactTitle(t)).font(Typeface.text(TypeSize.body)).foregroundStyle(ink.primary).lineLimit(1)
-                Spacer(minLength: Space.sm)
-                OverlayControl(kind: .close, label: t("Cancel", "Annulla")) { model.cancel() }.disabled(model.phase == .cancelling)
-            } else if case .idle = model.meeting, let sentence = model.blockedSentence(t) {
-                Text(sentence).font(Typeface.text(TypeSize.body)).foregroundStyle(ink.primary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: Space.sm)
-                if let remedy = model.blockedRemedy(t) { OverlayButton(title: remedy.title, primary: true, action: remedy.run) }
-            } else if case .writing(let doing) = model.meeting {
-                Text(t.message(doing)).font(Typeface.text(TypeSize.body)).foregroundStyle(ink.primary).lineLimit(1)
-                Spacer(minLength: 0)
-            } else {
-                Text(t("Recording the meeting", "Riunione in registrazione")).font(Typeface.text(TypeSize.body)).foregroundStyle(ink.primary).lineLimit(1)
-                Spacer(minLength: Space.sm)
-                OverlayButton(title: t("Stop", "Ferma")) { model.stopMeeting() }
-            }
-        }
-    }
-}
-
-/// A dictation that found no field: its text, Copy, and how to paste it.
-struct PasteBoxBody: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.onIsland) private var onIsland
-    var body: some View {
-        let t = model.lang, ink = OverlayInk.of(island: onIsland), keys = model.settings.keyOptions
-        VStack(alignment: .leading, spacing: Space.md) {
-            ScrollView {
-                Text(model.pasteBox ?? "").font(Typeface.text(TypeSize.body)).lineSpacing(leading(TypeSize.body, Leading.reading)).foregroundStyle(ink.primary)
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            HStack(spacing: Space.sm) {
-                if model.pasteCopied {
-                    Label(t("Copied", "Copiata"), systemImage: "checkmark").font(Typeface.text(TypeSize.footnote, .semibold)).foregroundStyle(Palette.success)
-                        .padding(.horizontal, 12).frame(height: 26).background(Palette.success.opacity(0.16), in: Capsule())
-                    hint(t("paste it with", "incollala con"), KeyBinding(modifiers: [.command], keyCode: 9, label: "⌘ V"), ink)
-                    Spacer(minLength: Space.sm)
-                    Text(t("closes in 2 s", "si chiude tra 2 s")).font(Typeface.text(TypeSize.caption)).foregroundStyle(ink.tertiary)
-                } else {
-                    OverlayButton(title: t("Copy", "Copia"), primary: true) { model.copyPasteBox() }
-                    if let copy = keys.copyLast { hint(t("or", "o"), copy, ink) }
-                    Spacer(minLength: Space.sm)
-                    if let paste = keys.pasteLast { hint(nil, paste, ink, after: t("pastes where you click", "incolla dove clicchi")) }
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(t("Not pasted: no text field", "Non incollata: nessun campo di testo"))
-    }
-    private func hint(_ before: String?, _ binding: KeyBinding, _ ink: OverlayInk, after: String? = nil) -> some View {
-        HStack(spacing: 5) {
-            if let before { Text(before).font(Typeface.text(TypeSize.caption)).foregroundStyle(ink.tertiary) }
-            OverlayKeys(binding: binding)
-            if let after { Text(after).font(Typeface.text(TypeSize.caption)).foregroundStyle(ink.tertiary).lineLimit(1) }
+    /// A symbol for what the sentence is about; the two that speak over a recording have none.
+    private static func symbol(_ message: OverlayFacts.Message) -> (name: String, color: Color)? {
+        switch message {
+        case .cancelled: ("xmark.circle", Palette.textSecondary)
+        case .notPasted: ("exclamationmark.circle", Palette.warning)
+        case .failed: ("exclamationmark.triangle", Palette.warning)
+        case .blocked(let reason): (reason == .secureInput ? "lock.fill" : "exclamationmark.triangle", Palette.warning)
+        case .nothingHeard: ("mic.slash", Palette.textSecondary)
+        case .wordOffer: ("character.book.closed", Palette.textPrimary)
+        case .hint: ("hand.point.up.left", Palette.warning)
+        case .escapeAgain, .stillWriting: nil
         }
     }
 }
@@ -570,9 +442,8 @@ struct PasteBoxBody: View {
 /// questions before it while the box stays open.
 struct AnswerBoxBody: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.onIsland) private var onIsland
     var body: some View {
-        let t = model.lang, ink = OverlayInk.of(island: onIsland)
+        let t = model.lang, ink = OverlayInk.standard
         VStack(alignment: .leading, spacing: Space.sm) {
             if model.phase == .recording || model.phase == .authorizing {
                 Text(t("Question", "Domanda").uppercased()).font(Typeface.text(TypeSize.caption, .semibold)).tracking(0.6).foregroundStyle(ink.accent)
@@ -653,9 +524,8 @@ private struct FileRow: View {
     let url: URL
     let first: Bool
     @State private var hovering = false
-    @Environment(\.onIsland) private var onIsland
     var body: some View {
-        let ink = OverlayInk.of(island: onIsland)
+        let ink = OverlayInk.standard
         Button { NSWorkspace.shared.open(url) } label: {
             HStack(spacing: Space.sm) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 20, height: 20).accessibilityHidden(true)
@@ -674,17 +544,3 @@ private struct FileRow: View {
     }
 }
 
-/// A message keeps its words for a few seconds, then only its symbol: this says which.
-struct MessageFreshness: ViewModifier {
-    @EnvironmentObject var model: AppModel
-    @Binding var fresh: Bool
-    func body(content: Content) -> some View {
-        content.task(id: "\(model.phase)|\(model.outcome)|\(model.status)|\(model.cancelArmed)|\(model.pressedWhileBusy)") {
-            fresh = true
-            // Its words stay as long as its level keeps it (EventLevel), less the moment its symbol stays alone.
-            let level = EventLevel.of(model.overlayFacts(hovering: false, fresh: true))
-            try? await Task.sleep(nanoseconds: UInt64(max(Motion.message, (level.seconds ?? Motion.message + 1) - 1) * 1_000_000_000))
-            if !Task.isCancelled { fresh = false }
-        }
-    }
-}

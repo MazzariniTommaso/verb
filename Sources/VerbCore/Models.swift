@@ -137,20 +137,6 @@ public enum CleanupPolicy: String, Codable, CaseIterable, Identifiable, Sendable
         }
     }
 }
-/// Where the overlay stands while Verb records and works: at the top of the screen, or at the bottom.
-public enum OverlayPosition: String, Codable, CaseIterable, Identifiable, Sendable {
-    /// Under the notch where the screen has one, as a capsule below the menu bar where it has none.
-    case top
-    /// A capsule above the Dock.
-    case bottom
-    public var id: String { rawValue }
-    /// Settings written when the overlay had styles keep working: the notch is the top, and every
-    /// other style, or one this build doesn't know, is the bottom.
-    public init(from decoder: Decoder) throws {
-        let raw = try decoder.singleValueContainer().decode(String.self)
-        self = raw == "notch" || raw == "top" ? .top : .bottom
-    }
-}
 public enum Retention: Int, Codable, CaseIterable, Identifiable, Sendable {
     case none = 0, day = 1, week = 7, month = 30, forever = -1
     public var id: Int { rawValue }
@@ -478,11 +464,6 @@ public struct Settings: Codable, Equatable, Sendable {
     public var voiceOptions: VoicePreferences {
         get { voice ?? VoicePreferences() }
         set { voice = newValue }
-    }
-    public var overlay: OverlayPosition?
-    public var overlayPosition: OverlayPosition {
-        get { overlay ?? .bottom }
-        set { overlay = newValue }
     }
     /// Without it, the keys are fn, ⌃⌥, ⌃⌘C, ⌃⌘V and ⌃⌥N.
     public var keys: KeyBindings?

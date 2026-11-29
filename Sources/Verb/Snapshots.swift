@@ -126,85 +126,12 @@ import VerbEngine
                     model.meter.preview((0..<600).map { index in let x = Double(index) / 10; return Float(max(0, sin(x * 0.32) * 0.55 + sin(x * 1.7) * 0.2 + 0.25)) })
                     model.phase = .recording; model.handsFree = true; model.elapsed = 12
                     try save("page-home-recording", MainView().modifier(WindowChrome()), width: 1080, height: 780)
-                    // The overlay at the bottom: speaking, under the pointer, open with the words, at work and
-                    // done. The made-up speech is held at one moment.
-                    let chosen = model.settings.overlayPosition
-                    let said = t("Let’s meet on Wednesday at three.", "Ci vediamo mercoledì alle tre."), saying = t("I’ll bring the slides", "Porto io le slide")
-                    model.settings.overlayPosition = .bottom
-                    model.phase = .recording; model.handsFree = true; model.elapsed = 12; model.outcome = .none
-                    try save("overlay-bottom-recording", OverlayBackdrop(), width: 460, height: 120)
-                    try save("overlay-bottom-pointer", OverlayBackdrop(pointer: true), width: 460, height: 120)
-                    model.liveText = said; model.liveTentative = saying
-                    try save("overlay-bottom-words", OverlayBackdrop(), width: 520, height: 180)
-                    model.liveText = ""; model.liveTentative = ""
-                    model.phase = .polishing
-                    try save("overlay-bottom-working", OverlayBackdrop(), width: 460, height: 120)
-                    model.phase = .idle; model.outcome = .delivered; model.status = "Paste sent to Mail"
-                    try save("overlay-bottom-done", OverlayBackdrop(), width: 460, height: 120)
-                    // The next dictation is said while the last is still being written; a meeting in view.
-                    model.phase = .recording; model.outcome = .none; model.behindPreview = true
-                    try save("overlay-bottom-queue", OverlayBackdrop(), width: 460, height: 120)
-                    model.behindPreview = false
-                    model.phase = .idle; model.overlayResting = true
-                    model.meeting = .recording(Date().addingTimeInterval(-754))
-                    try save("overlay-bottom-meeting", OverlayBackdrop(), width: 460, height: 120)
-                    model.meeting = .writing("Writing the notes")
-                    try save("overlay-bottom-meeting-writing", OverlayBackdrop(), width: 460, height: 120)
-                    model.meeting = .idle; model.overlayResting = false
-                    model.phase = .recording; model.outcome = .none
-                    // Over real content: a dark editor and a white page.
-                    try save("overlay-recording-over-editor", OverlayBackdrop(ground: .editor), width: 460, height: 120)
-                    try save("overlay-recording-over-page", OverlayBackdrop(ground: .page), width: 460, height: 120)
-
-                    // What the overlay says once it opens, the same in every style: at the bottom with
-                    // the Pill, and at the top on a MacBook's notch, on a display with neither notch
-                    // nor menu bar, and on one with a menu bar.
-                    let opened = Snapshots.openStates(model, t)
-                    for state in opened where state.bottom {
+                    // The overlay at the bottom, every state once. The made-up speech is held at one moment.
+                    for state in Snapshots.overlayStates(model, t) {
                         state.apply()
-                        try save("overlay-\(state.name)", OverlayBackdrop(pointer: state.pointer), width: 560, height: state.height + 40)
+                        try save("overlay-\(state.name)", OverlayBackdrop(), width: state.size.width, height: state.size.height)
                         Snapshots.calm(model)
                     }
-                    model.settings.overlayPosition = .top
-                    for (screen, tag) in [(Snapshots.laptop, ""), (Snapshots.display, "-plain"), (Snapshots.displayWithBar, "-bar")] {
-                        func island(_ name: String, height: CGFloat, pointer: Bool = false, room: CGFloat? = nil) throws {
-                            try save("overlay-top-\(name)\(tag)", NotchBackdrop(screen: screen, hover: Snapshots.island(screen, pointer: pointer, room: room)), width: 600, height: height)
-                        }
-                        // At rest: the notch alone; without one, the tab as the pointer comes near.
-                        model.phase = .idle; model.outcome = .none; model.overlayResting = true
-                        try island("rest", height: 80)
-                        try island("rest-pointer", height: 80, pointer: true)
-                        model.overlayResting = false
-                        // Closed: symbols beside the notch.
-                        model.phase = .recording; model.handsFree = true; model.elapsed = 12
-                        try island("recording", height: 80)
-                        model.behindPreview = true
-                        try island("recording-behind", height: 80)
-                        model.behindPreview = false
-                        // The menus of the app in front reach the notch: the dot goes to the right.
-                        if tag.isEmpty { try island("recording-crowded", height: 80, room: 12) }
-                        model.phase = .polishing
-                        try island("working", height: 80)
-                        try island("working-pointer", height: 120, pointer: true)
-                        model.phase = .idle; model.outcome = .delivered; model.status = "Paste sent to Mail"
-                        try island("done", height: 80)
-                        model.outcome = .copied
-                        try island("copied", height: 80)
-                        model.outcome = .none; model.overlayResting = true
-                        model.meeting = .recording(Date().addingTimeInterval(-754))
-                        try island("meeting", height: 80)
-                        try island("meeting-pointer", height: 120, pointer: true)
-                        model.meeting = .writing("Writing the notes")
-                        try island("writing", height: 80)
-                        model.meeting = .idle; model.overlayResting = false
-                        // Open: one rectangle from the top edge, the words below.
-                        for state in opened where tag.isEmpty || state.everyScreen {
-                            state.apply()
-                            try island(state.name, height: state.height + 40, pointer: state.pointer)
-                            Snapshots.calm(model)
-                        }
-                    }
-                    model.settings.overlayPosition = chosen
                     model.phase = .idle; model.outcome = .delivered; model.status = "Ready when you are"; model.meter.reset()
 
                     // Sheets and the menu header.
@@ -307,80 +234,71 @@ import VerbEngine
     }
 
     static let quietHover = OverlayHover()
-    static let pointerHover: OverlayHover = { let hover = OverlayHover(); hover.inside = true; return hover }()
-    /// The island on a 14-inch MacBook Pro, its notch 185 points wide and 32 tall, and on a
-    /// display without a notch or a menu bar; the pointer away or over it.
-    static let laptop = IslandGeometry.screen(width: 1512, left: CGSize(width: 663.5, height: 32), right: CGSize(width: 663.5, height: 32), safeTop: 32, menuBar: 33)
-    static let display = IslandGeometry.screen(width: 1920, left: nil, right: nil, safeTop: 0, menuBar: 0)
-    static let displayWithBar = IslandGeometry.screen(width: 1920, left: nil, right: nil, safeTop: 0, menuBar: 25)
-    static func island(_ geometry: IslandGeometry, pointer: Bool, room: CGFloat? = nil) -> OverlayHover {
-        let hover = OverlayHover(); hover.island = geometry; hover.inside = pointer; hover.leftRoom = room; return hover
-    }
-
-    /// One open state of the overlay: its name, how to set it up, how tall it stands, and
-    /// whether it is drawn at the bottom and on every screen too.
-    struct OpenState {
+    /// One state of the overlay: its name, how to set it up, and the size of the picture.
+    struct OverlayState {
         let name: String
-        let height: CGFloat
-        var bottom = true
-        var everyScreen = false
-        /// The pointer is over the overlay.
-        var pointer = false
+        let size: CGSize
         let apply: () -> Void
+        /// The capsule alone, or opened with a line of words, a message or the box.
+        static let closed = CGSize(width: 460, height: 120)
+        static let line = CGSize(width: 560, height: 180)
+        static let message = CGSize(width: 560, height: 130)
+        static let box = CGSize(width: 560, height: Sizing.overlayBoxHeight + 40)
     }
-    /// Every way the overlay opens, with sample words.
-    static func openStates(_ model: AppModel, _ t: Lang) -> [OpenState] {
+    /// Every state the overlay can be in, with sample words.
+    static func overlayStates(_ model: AppModel, _ t: Lang) -> [OverlayState] {
         let said = t("Let’s meet on Wednesday at three.", "Ci vediamo mercoledì alle tre."), saying = t("I’ll bring the slides", "Porto io le slide")
-        let speaking: () -> Void = { model.phase = .recording; model.handsFree = true; model.elapsed = 12; model.outcome = .none; model.liveText = said; model.liveTentative = saying }
+        let recording: () -> Void = { model.phase = .recording; model.handsFree = true; model.elapsed = 12; model.outcome = .none }
+        let speaking: () -> Void = { recording(); model.liveText = said; model.liveTentative = saying }
         let question = t("How far is the Moon from the Earth?", "Quanto dista la Luna dalla Terra?")
         let answer = t("On average **384,400 km**. It varies from about 363,000 km at its closest (perigee) to 405,000 km at its farthest (apogee), because the orbit is an ellipse.",
                        "In media **384.400 km**. Non è sempre la stessa: va da circa 363.000 km quando è più vicina (perigeo) a 405.000 km quando è più lontana (apogeo), perché l’orbita è un’ellisse.")
-        let dictation = t("Hi Marco, I can confirm Wednesday’s meeting at three. I’ll bring the slides with the quarter’s numbers and a proposal for November’s budget. If you can, send the agenda first so we can prepare.",
-                          "Ciao Marco, ti confermo la riunione di mercoledì alle tre. Porto io le slide con i numeri del trimestre e una proposta per il budget di novembre. Se riesci, mandami prima l’ordine del giorno così ci prepariamo con calma.")
+        let idle: () -> Void = { model.phase = .idle; model.outcome = .none }
         return [
-            OpenState(name: "words", height: 92, everyScreen: true, apply: speaking),
-            // The next dictation is said while the last is still being written, and the last one's box waits behind it.
-            OpenState(name: "words-while-writing", height: 92, apply: { model.phase = .polishing; speaking(); model.outcome = .copyOnly; model.pasteBox = dictation }),
-            OpenState(name: "silence", height: 112, apply: { speaking(); model.silenceLeft = 3 }),
-            OpenState(name: "edit", height: 112, apply: { speaking(); model.previewMode = .command; model.liveText = t("make it more formal", "rendilo più formale"); model.liveTentative = t("and shorter", "e più breve") }),
-            OpenState(name: "empty", height: 72, apply: { model.phase = .idle; model.outcome = .empty; model.status = "No speech detected" }),
-            OpenState(name: "cancelled", height: 82, apply: { model.phase = .idle; model.outcome = .cancelled; model.restorable = CancelledDictation(record: DictationRecord(duration: 4), target: nil, settings: model.settings, library: model.library) }),
-            OpenState(name: "failed", height: 90, apply: { model.phase = .idle; model.outcome = .failed; model.status = "Couldn't finish dictation"; model.keptRecording = true }),
-            OpenState(name: "not-pasted", height: 82, apply: { model.phase = .idle; model.outcome = .copyOnly; model.status = TextInserter.keptMoved }),
-            OpenState(name: "box", height: Sizing.overlayBoxHeight, everyScreen: true, apply: { model.phase = .idle; model.outcome = .copyOnly; model.status = TextInserter.keptNoField; model.pasteBox = dictation }),
-            OpenState(name: "box-copied", height: Sizing.overlayBoxHeight, apply: { model.phase = .idle; model.outcome = .copyOnly; model.pasteBox = dictation; model.pasteCopied = true }),
-            OpenState(name: "ask-listening", height: Sizing.overlayBoxHeight, apply: { speaking(); model.askingOnly = true; model.liveText = t("How far is the Moon", "Quanto dista la Luna"); model.liveTentative = t("from the Earth", "dalla Terra") }),
-            OpenState(name: "ask-thinking", height: Sizing.overlayBoxHeight, apply: { model.phase = .polishing; model.askingOnly = true; model.answer = AnswerCard(request: question, streaming: true) }),
-            OpenState(name: "ask-answer", height: Sizing.overlayBoxHeight, everyScreen: true, apply: { model.phase = .idle; model.outcome = .delivered; model.askingOnly = true; model.answer = AnswerCard(request: question, text: answer, canInsert: true); model.answerArmed = true }),
-            OpenState(name: "ask-follow-up", height: Sizing.overlayBoxHeight, apply: {
-                model.phase = .idle; model.outcome = .delivered; model.askingOnly = true
+            // The capsule: recording, a voice edit, writing, the next dictation said while the last is written, the last seconds of silence.
+            OverlayState(name: "recording", size: OverlayState.closed, apply: recording),
+            OverlayState(name: "edit", size: OverlayState.closed, apply: { recording(); model.previewMode = .command }),
+            OverlayState(name: "writing", size: OverlayState.closed, apply: { model.phase = .polishing; model.outcome = .none }),
+            OverlayState(name: "queue", size: OverlayState.closed, apply: { recording(); model.behindPreview = true }),
+            OverlayState(name: "silence", size: OverlayState.closed, apply: { recording(); model.silenceLeft = 3 }),
+            // A meeting, recorded and written down.
+            OverlayState(name: "meeting", size: OverlayState.closed, apply: { idle(); model.meeting = .recording(Date().addingTimeInterval(-754)) }),
+            OverlayState(name: "meeting-writing", size: OverlayState.closed, apply: { idle(); model.meeting = .writing("Writing the notes") }),
+            // Opened: the words as you speak.
+            OverlayState(name: "words", size: OverlayState.line, apply: speaking),
+            // Opened: one message, one sentence and at most one action.
+            OverlayState(name: "message-cancelled", size: OverlayState.message, apply: { idle(); model.outcome = .cancelled; model.restorable = CancelledDictation(record: DictationRecord(duration: 4), target: nil, settings: model.settings, library: model.library) }),
+            OverlayState(name: "message-no-field", size: OverlayState.message, apply: { idle(); model.outcome = .copyOnly; model.status = TextInserter.keptNoField }),
+            OverlayState(name: "message-failed", size: OverlayState.message, apply: { idle(); model.outcome = .failed; model.status = "Couldn't finish dictation"; model.keptRecording = true; model.failedID = UUID() }),
+            OverlayState(name: "message-blocked", size: OverlayState.message, apply: { idle(); model.blockedPressed = .accessibility }),
+            OverlayState(name: "message-nothing-heard", size: OverlayState.message, apply: { idle(); model.outcome = .empty; model.status = "No speech detected" }),
+            OverlayState(name: "message-word-offer", size: OverlayState.message, apply: { idle(); model.pendingSuggestion = VocabularySuggestion(word: "Tommaso", heardAs: "Tomaso") }),
+            OverlayState(name: "message-select-text", size: OverlayState.message, apply: { idle(); model.outcome = .hint; model.status = "Select some text first." }),
+            // Opened: the box of a request.
+            OverlayState(name: "answer-listening", size: OverlayState.box, apply: { speaking(); model.askingOnly = true; model.liveText = t("How far is the Moon", "Quanto dista la Luna"); model.liveTentative = t("from the Earth", "dalla Terra") }),
+            OverlayState(name: "answer-thinking", size: OverlayState.box, apply: { model.phase = .polishing; model.askingOnly = true; model.answer = AnswerCard(request: question, streaming: true) }),
+            OverlayState(name: "answer", size: OverlayState.box, apply: { idle(); model.outcome = .delivered; model.askingOnly = true; model.answer = AnswerCard(request: question, text: answer, canInsert: true); model.answerArmed = true }),
+            OverlayState(name: "answer-files", size: OverlayState.box, apply: {
+                idle(); model.outcome = .delivered
+                model.answer = AnswerCard(request: t("Find the file budget 2026", "Cerca il file budget 2026"),
+                                          files: ["~/Documents/Budget 2026.xlsx", "~/Documents/Clients/Budget 2026 - draft.docx", "~/Desktop/budget-2026-notes.md"].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) })
+            }),
+            OverlayState(name: "answer-follow-up", size: OverlayState.box, apply: {
+                idle(); model.outcome = .delivered; model.askingOnly = true
                 let next = t("And the Sun?", "E il Sole?"), sun = t("On average about **149.6 million km**: the astronomical unit. It is a little closer in January, a little farther in July.",
                                                                        "In media circa **149,6 milioni di km**: è l’unità astronomica. A gennaio è un po’ più vicino, a luglio un po’ più lontano.")
                 model.conversation = [Assistant.Turn(question: question, answer: answer), Assistant.Turn(question: next, answer: sun)]
                 model.answer = AnswerCard(request: next, text: sun)
             }),
-            OpenState(name: "files", height: Sizing.overlayBoxHeight, apply: {
-                model.phase = .idle; model.outcome = .delivered
-                model.answer = AnswerCard(request: t("Find the file budget 2026", "Cerca il file budget 2026"),
-                                          files: ["~/Documents/Budget 2026.xlsx", "~/Documents/Clients/Budget 2026 - draft.docx", "~/Desktop/budget-2026-notes.md"].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) })
-            }),
-            OpenState(name: "meeting-offer", height: 90, apply: { model.phase = .idle; model.outcome = .none; model.meetingOffer = "Zoom" }),
-            OpenState(name: "meeting-ended", height: 90, apply: { model.phase = .idle; model.outcome = .none; model.meetingEnded = "Microsoft Teams" }),
-            OpenState(name: "coach-click", height: 82, apply: { model.phase = .idle; model.outcome = .none; model.coach = .click(app: t("Messages", "Messaggi"), bundleID: "com.apple.MobileSMS") }),
-            OpenState(name: "blocked-accessibility", height: 82, pointer: true, apply: { model.phase = .idle; model.outcome = .none; model.blockedPreview = .accessibility }),
-            OpenState(name: "blocked-secure-input", height: 82, pointer: true, apply: { model.phase = .idle; model.outcome = .none; model.keysBlockedBy = "Terminal"; model.blockedPreview = .secureInput }),
-            OpenState(name: "blocked-microphone", height: 82, pointer: true, apply: { model.phase = .idle; model.outcome = .none; model.blockedPreview = .microphone }),
-            OpenState(name: "suggestion", height: 90, apply: { model.phase = .idle; model.outcome = .none; model.pendingSuggestion = VocabularySuggestion(word: "Tommaso", heardAs: "Tomaso") }),
         ]
     }
-    /// Back to nothing showing, after an open state.
+    /// Back to nothing showing, after a state.
     static func calm(_ model: AppModel) {
         model.phase = .idle; model.outcome = .none; model.status = "Ready when you are"
         model.liveText = ""; model.liveTentative = ""; model.silenceLeft = nil; model.previewMode = nil
-        model.restorable = nil; model.keptRecording = false; model.pasteBox = nil; model.pasteCopied = false
+        model.restorable = nil; model.keptRecording = false; model.failedID = nil; model.blockedPressed = nil
         model.askingOnly = false; model.answer = nil; model.answerArmed = false; model.conversation = []
-        model.meetingOffer = nil; model.meetingEnded = nil; model.coach = nil; model.pendingSuggestion = nil
-        model.blockedPreview = nil; model.keysBlockedBy = nil; model.behindPreview = false
+        model.pendingSuggestion = nil; model.behindPreview = false; model.meeting = .idle; model.messageSaid = false
     }
 
     private static func image<V: View>(_ view: V, dark: Bool) throws -> NSImage {
@@ -530,70 +448,13 @@ private struct Lockup: View {
     }
 }
 
-/// The top of a screen, where the notch style hangs: its menu bar, with menus that reach the
-/// notch when the room left of it is small, and the notch.
-private struct NotchBackdrop: View {
-    @EnvironmentObject var model: AppModel
-    var screen = Snapshots.laptop
-    var hover: OverlayHover
-    @State private var anchor: CGFloat?
-    var body: some View {
-        ZStack(alignment: .top) {
-            LinearGradient(colors: [Color(nsColor: .windowBackgroundColor), Color(nsColor: .underPageBackgroundColor)], startPoint: .top, endPoint: .bottom)
-            if screen.menuBar > 0 {
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(Color(nsColor: .windowBackgroundColor).opacity(0.6))
-                    // Menus up to the notch, as a busy app's are.
-                    if let room = hover.leftRoom, let notch = screen.notch {
-                        HStack(spacing: 18) {
-                            ForEach(["Cronologia", "Segnalibri", "Finestra", "Aiuto"], id: \.self) { Text($0).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(nsColor: .labelColor)) }
-                        }
-                        .fixedSize()
-                        .frame(width: 300 - notch.width / 2 - room - 8, alignment: .trailing)
-                    }
-                }
-                .frame(height: screen.menuBar)
-            }
-            if let notch = screen.notch {
-                UnevenRoundedRectangle(bottomLeadingRadius: NotchOverlay.notchRadius, bottomTrailingRadius: NotchOverlay.notchRadius, style: .continuous).fill(Palette.surfaceNotch).frame(width: notch.width, height: notch.height)
-            }
-            // Without a notch the overlay is a capsule below the menu bar, or below the top edge.
-            OverlayView(meter: model.meter).environmentObject(hover)
-                .onPreferenceChange(OverlayAnchorKey.self) { anchor = $0 }
-                // As the panel is placed by the notch when only the right wing is drawn.
-                .alignmentGuide(HorizontalAlignment.center) { anchor ?? $0.width / 2 }
-                .padding(.top, screen.hasNotch ? 0 : screen.menuBar + Sizing.overlayTopGap)
-        }
-    }
-}
-
 /// The overlay as it floats over another app, with a stand-in for the window shadow macOS draws.
 private struct OverlayBackdrop: View {
     @EnvironmentObject var model: AppModel
-    /// What the overlay sits on: the window's own colours, or real content such as a dark
-    /// editor or a white page.
-    enum Ground { case window, editor, page }
-    var ground: Ground = .window
-    var pointer = false
     var body: some View {
         ZStack {
-            switch ground {
-            case .window: LinearGradient(colors: [Color(nsColor: .windowBackgroundColor), Color(nsColor: .underPageBackgroundColor)], startPoint: .top, endPoint: .bottom)
-            case .editor:
-                // Code in a dark theme, as in an editor or a terminal.
-                ZStack(alignment: .topLeading) {
-                    Color(red: 0.12, green: 0.12, blue: 0.14)
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(0..<9, id: \.self) { line in
-                            Text(["func finish() {", "    guard phase == .recording else { return }", "    recorder.stop()", "}", "", "// The keys came up.", "let words = text.split(separator: \" \")", "print(words.count)", "return words"][line])
-                                .font(.system(size: 12, design: .monospaced)).foregroundStyle(line == 5 ? Color.gray : Color(red: 0.75, green: 0.8, blue: 0.85))
-                        }
-                    }
-                    .padding(14)
-                }
-            case .page: Color.white
-            }
-            OverlayView(meter: model.meter).environmentObject(pointer ? Snapshots.pointerHover : Snapshots.quietHover)
+            LinearGradient(colors: [Color(nsColor: .windowBackgroundColor), Color(nsColor: .underPageBackgroundColor)], startPoint: .top, endPoint: .bottom)
+            OverlayView(meter: model.meter).environmentObject(Snapshots.quietHover)
         }
     }
 }

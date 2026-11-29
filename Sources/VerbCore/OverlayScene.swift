@@ -3,91 +3,99 @@ import Foundation
 /// What is going on, as the overlay needs to know it, in plain values.
 public struct OverlayFacts: Equatable, Sendable {
     public enum Activity: Equatable, Sendable { case idle, recording, working }
-    public enum Mode: Equatable, Sendable { case dictation, edit, ask }
-    /// How the last dictation or action ended, while the overlay still says so.
-    public enum Ending: Equatable, Sendable { case none, delivered, asSaid, copied, pasted, notPasted, failed, cancelled, empty, hint, learned }
-    public enum Prompt: Equatable, Sendable { case meetingOffer, callEnded, coach, suggestion }
+    public enum Mode: Equatable, Sendable { case dictation, edit, request }
     public enum Meeting: Equatable, Sendable {
         case idle, recording, writing
-        /// A meeting is on: the overlay stays in view, at the top and at the bottom, until it ends.
+        /// A meeting is on: the overlay stays in view until it ends.
         public var staysInView: Bool { self != .idle }
     }
-    /// What stops dictation until it is fixed. Secure input carries no app name here: the app
-    /// reads it for the sentence.
+    /// What stops dictation until it is fixed. Said in the overlay only when you press Verb's keys.
     public enum Blocked: Equatable, Sendable { case accessibility, secureInput, microphone }
+
+    /// A sentence the overlay says, with at most one action. Every message looks the same: the
+    /// sentence on the left, the action on the right.
+    public enum Message: Equatable, Sendable {
+        /// A dictation cancelled a moment ago can be written down. Only said while it can.
+        case cancelled
+        /// The dictation didn't go in: no field, or the field changed. The text waits as the last dictation.
+        case notPasted
+        /// `retry`: its recording was kept, so it can be written down again.
+        case failed(retry: Bool)
+        case blocked(Blocked)
+        case nothingHeard
+        /// A word you retyped, offered for the dictionary.
+        case wordOffer
+        /// The keys came up while a long recording waits for a second Escape.
+        case escapeAgain
+        /// The keys went down while the last dictation was still being written.
+        case stillWriting
+        /// Anything else that has a sentence: a key that couldn't start, a word learned, a text pasted as said.
+        case hint
+
+        public enum Action: Equatable, Sendable { case restore, retry, openSettings, addWord }
+        public var action: Action? {
+            switch self {
+            case .cancelled: .restore
+            case .failed(let retry): retry ? .retry : nil
+            // Secure input is the other app's to release.
+            case .blocked(let reason): reason == .secureInput ? nil : .openSettings
+            case .wordOffer: .addWord
+            case .notPasted, .nothingHeard, .escapeAgain, .stillWriting, .hint: nil
+            }
+        }
+        /// How long it stays and whether it is kept in Activity.
+        public var level: EventLevel {
+            switch self {
+            case .cancelled, .failed: .decide
+            case .notPasted, .blocked, .nothingHeard, .wordOffer, .escapeAgain, .stillWriting, .hint: .read
+            }
+        }
+    }
 
     public var activity: Activity = .idle
     public var mode: Mode = .dictation
-    /// The writing model rewrites a selection: a voice edit or a transform.
-    public var rewriting = false
     /// Words of the live preview to show while you speak.
     public var words = false
     /// Seconds left before a hands-free dictation ends on silence.
     public var silenceLeft: Int?
-    /// A long recording waits for a second Escape.
-    public var armedCancel = false
-    /// The keys went down while the last dictation was still being written.
-    public var waitBusy = false
     /// A dictation is still being written while the next one is recorded.
     public var writingBehind = false
-    public var ending: Ending = .none
-    /// A cancelled dictation can still be written down.
-    public var restorable = false
-    public var prompt: Prompt?
-    /// An answer, a search's files or a question being asked, in the box.
+    /// A request's answer, a search's files or a question being asked, in the box.
     public var answer = false
-    /// A dictation that found no field waits in the box.
-    public var paste = false
-    public var pasteCopied = false
     public var meeting: Meeting = .idle
-    public var blocked: Blocked?
-    /// The pointer is over the overlay.
-    public var hovering = false
-    /// A message's words are still on: they show for a few seconds, then only its symbol.
-    public var messageFresh = true
+    public var message: Message?
 
     public init() {}
 }
 
-/// What the overlay shows in every style. Beside the notch, or on the closed capsule, only
-/// symbols, numbers and keys: `lead` says what is happening, `trail` how much or how. Words
-/// appear only when the overlay opens, as `body`.
+/// What the overlay shows. The closed capsule holds symbols, numbers and keys: `lead` says what is
+/// happening, `trail` how much or how. Words appear only when it opens, as `body`: the live words,
+/// a message, or the answer box.
 public struct OverlayScene: Equatable, Sendable {
     public enum Lead: Equatable, Sendable {
-        case mark, recording, editing, asking, working, rewriting
-        case done(asSaid: Bool), copied, pasted, notPasted, noSpeech, cancelled, failed, hint, learned
-        case meeting, writingNotes, call, callEnded, coach, dictionary, paste, answer, blocked
+        case recording, editing, working
+        case meeting, writingNotes
+        /// The box is open with nothing being recorded.
+        case answer
     }
     public enum Trail: Equatable, Sendable {
         case none
-        /// The dictation key, to say how to start.
-        case key
         /// The recording's time and the stop button.
         case stop
         /// The meeting's time.
         case time
-        /// The seconds before a hands-free dictation ends, and the stop button.
+        /// The seconds before a hands-free dictation ends on silence, and the stop button.
         case countdown(Int)
         case close
-        /// The box's text was copied.
-        case copied
     }
     public enum Body: Equatable, Sendable {
         case none
         /// What you are saying, as it is heard; with `edit`, an instruction for the selection.
         case words(edit: Bool)
-        /// The live words, and that the dictation is about to end on silence.
-        case silence
-        /// One sentence, for a few seconds.
-        case message
-        /// A sentence with its buttons: Restore, Show why, Record, Stop, Add.
-        case choice
-        /// The box with a dictation that found no field.
-        case paste
+        /// One sentence with at most one action.
+        case message(OverlayFacts.Message)
         /// The box with a question and its answer.
         case answer
-        /// What the symbol means, with its button, while the pointer is over it.
-        case detail
     }
 
     public var lead: Lead?
@@ -98,9 +106,9 @@ public struct OverlayScene: Equatable, Sendable {
 
     public init(lead: Lead? = nil, trail: Trail = .none, body: Body = .none, behind: Bool = false) { self.lead = lead; self.trail = trail; self.body = body; self.behind = behind }
 
-    /// Nothing to show: the overlay hides, or under a notch only the notch remains.
+    /// Nothing to show: the overlay hides.
     public var isEmpty: Bool { lead == nil && body == .none }
-    /// Open, with words below the notch or above the capsule's row.
+    /// Open, with words above the capsule's row.
     public var isOpen: Bool { body != .none }
 
     public static func of(_ facts: OverlayFacts) -> OverlayScene {
@@ -112,50 +120,26 @@ public struct OverlayScene: Equatable, Sendable {
         switch facts.activity {
         case .recording:
             let lead: Lead = facts.mode == .edit ? .editing : .recording
-            // A question opens the box at once, and the words are written there as you speak.
-            if facts.mode == .ask { return OverlayScene(lead: .recording, trail: .stop, body: .answer) }
-            if facts.armedCancel { return OverlayScene(lead: lead, trail: .stop, body: .message) }
-            if let left = facts.silenceLeft { return OverlayScene(lead: lead, trail: .countdown(left), body: .silence) }
-            if facts.words { return OverlayScene(lead: lead, trail: .stop, body: .words(edit: facts.mode == .edit)) }
-            return OverlayScene(lead: lead, trail: .stop)
+            // A request opens the box at once, and the words are written there as you speak.
+            if facts.mode == .request { return OverlayScene(lead: .recording, trail: .stop, body: .answer) }
+            if facts.message == .escapeAgain { return OverlayScene(lead: lead, trail: .stop, body: .message(.escapeAgain)) }
+            let trail: Trail = facts.silenceLeft.map { .countdown($0) } ?? .stop
+            return OverlayScene(lead: lead, trail: trail, body: facts.words ? .words(edit: facts.mode == .edit) : .none)
         case .working:
             if facts.answer { return OverlayScene(lead: .working, trail: .close, body: .answer) }
-            if facts.waitBusy { return OverlayScene(lead: .working, body: .message) }
-            return OverlayScene(lead: facts.rewriting ? .rewriting : .working, body: facts.hovering ? .detail : .none)
+            if facts.message == .stillWriting { return OverlayScene(lead: .working, body: .message(.stillWriting)) }
+            return OverlayScene(lead: .working)
         case .idle:
             break
         }
-        // Something stops dictation and nothing that asks for an answer is showing: it stays until fixed.
-        if EventLevel.of(facts) == .blocking { return OverlayScene(lead: .blocked, body: facts.hovering ? .detail : .none) }
         if facts.answer { return OverlayScene(lead: .answer, trail: .close, body: .answer) }
-        if facts.paste { return OverlayScene(lead: .paste, trail: facts.pasteCopied ? .copied : .close, body: .paste) }
-        if let prompt = facts.prompt {
-            let lead: Lead = switch prompt { case .meetingOffer: .call; case .callEnded: .callEnded; case .coach: .coach; case .suggestion: .dictionary }
-            return OverlayScene(lead: lead, trail: .close, body: .choice)
-        }
-        // A message says its sentence for a few seconds, then keeps only its symbol.
-        func message(_ lead: Lead) -> OverlayScene { OverlayScene(lead: lead, body: facts.messageFresh ? .message : .none) }
-        switch facts.ending {
-        case .failed: return OverlayScene(lead: .failed, trail: .close, body: .choice)
-        case .cancelled: return facts.restorable ? OverlayScene(lead: .cancelled, trail: .close, body: .choice) : OverlayScene(lead: .cancelled)
-        case .empty: return message(.noSpeech)
-        case .hint: return message(.hint)
-        case .learned: return message(.learned)
-        case .asSaid: return message(.done(asSaid: true))
-        case .delivered: return OverlayScene(lead: .done(asSaid: false))
-        case .copied: return OverlayScene(lead: .copied)
-        case .pasted: return OverlayScene(lead: .pasted)
-        // Not pasted, and nothing waiting in the box. The clipboard is left alone, so it says so
-        // instead of showing the copied symbol: the text waits as the last dictation, for ⌃⌘V.
-        case .notPasted: return message(.notPasted)
-        case .none: break
-        }
+        // A message stands alone, with a way to close it when it has an action to wait for.
+        if let message = facts.message { return OverlayScene(trail: message.action == nil ? .none : .close, body: .message(message)) }
         switch facts.meeting {
-        case .recording: return OverlayScene(lead: .meeting, trail: .time, body: facts.hovering ? .detail : .none)
-        case .writing: return OverlayScene(lead: .writingNotes, body: facts.hovering ? .detail : .none)
-        case .idle: break
+        case .recording: return OverlayScene(lead: .meeting, trail: .time)
+        case .writing: return OverlayScene(lead: .writingNotes)
+        case .idle: return OverlayScene()
         }
-        return facts.hovering ? OverlayScene(lead: .mark, trail: .key) : OverlayScene()
     }
 }
 
@@ -176,33 +160,19 @@ public enum VoiceDots {
     }
 }
 
-/// The room beside the notch in the menu bar, so the overlay never covers the menus of the app
-/// in front: they grow from the left edge towards the notch.
-public enum MenuRoom {
-    /// The free width between the last menu and the notch, `margin` kept from the menu. Menus
-    /// are given by their right edges, from the screen's left edge.
-    public static func free(menuEnds: [Double], notchLeft: Double, margin: Double = 8) -> Double {
-        let last = menuEnds.filter { $0 <= notchLeft }.max() ?? 0
-        return max(0, notchLeft - last - margin)
-    }
-    /// Whether the symbol for the left side fits there; when it doesn't, it goes first on the
-    /// right, where the menu bar is almost always free. With no measure, it fits.
-    public static func leftFits(_ width: Double, free: Double?) -> Bool { free.map { width <= $0 } ?? true }
-}
-
 /// How much an event asks of you, from L0 to L4. The level alone decides how long the overlay
-/// keeps it, whether a pointer over it holds it, whether it is kept in Activity and whether it
-/// becomes a notification, so no event picks its own timing.
+/// keeps it, whether a pointer over it holds it and whether it is kept in Activity, so no event
+/// picks its own timing.
 public enum EventLevel: Int, CaseIterable, Comparable, Codable, Sendable {
     /// The result is the proof: text that went in.
     case silent
-    /// A symbol and a value: copied, pasted, a word learned.
+    /// A symbol and a value.
     case passing
     /// A sentence to read: why nothing was written.
     case read
-    /// Buttons that wait for an answer: restore, the box, a call to record.
+    /// An action that waits for an answer: restore, retry, the box.
     case decide
-    /// Something stops dictation until it is fixed.
+    /// Something stops dictation until it is fixed: kept in Activity, and sent as a notification.
     case blocking
 
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
@@ -218,24 +188,9 @@ public enum EventLevel: Int, CaseIterable, Comparable, Codable, Sendable {
     }
     public var heldUnderPointer: Bool { self >= .read }
     public var keptInActivity: Bool { self >= .read }
-    public var notifies: Bool { self == .blocking }
 
-    /// The level of what the overlay shows once nothing is being recorded or written. A blocked
-    /// state takes the rest of the time: below a choice, and never over a recording or a meeting.
+    /// The level of what the overlay shows once nothing is being recorded or written.
     public static func of(_ facts: OverlayFacts) -> EventLevel {
-        let shown = showing(facts)
-        return facts.blocked != nil && facts.activity == .idle && facts.meeting == .idle && shown < .decide ? .blocking : shown
-    }
-    private static func showing(_ facts: OverlayFacts) -> EventLevel {
-        if facts.answer || facts.paste { return .decide }
-        if let prompt = facts.prompt { return prompt == .suggestion ? .read : .decide }
-        switch facts.ending {
-        case .none, .delivered: return .silent
-        case .asSaid, .copied, .pasted, .learned: return .passing
-        case .cancelled: return facts.restorable ? .decide : .passing
-        case .failed: return .decide
-        // shortcut: the not-pasted message has no buttons yet, so it can't wait for an answer; L3 once the island gives it Copy and Paste.
-        case .empty, .hint, .notPasted: return .read
-        }
+        facts.answer ? .decide : facts.message?.level ?? .silent
     }
 }

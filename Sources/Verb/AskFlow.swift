@@ -172,8 +172,8 @@ extension AppModel {
     }
     func copyAnswer() {
         guard let card = answer else { return }
-        copy(card.files.isEmpty ? RichText.plain(fromMarkdown: card.text) : card.files.map(\.path).joined(separator: "\n")); outcome = .copied
-        closeAnswer(); flashOutcome?()
+        copy(card.files.isEmpty ? RichText.plain(fromMarkdown: card.text) : card.files.map(\.path).joined(separator: "\n"))
+        closeAnswer()
     }
     func closeAnswer() { answer = nil; answerTarget = nil; answerArmed = false; conversation = []; askingOnly = false; flashOutcome?() }
 

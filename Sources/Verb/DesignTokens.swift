@@ -31,10 +31,6 @@ enum NSPalette {
     static let warningTint = NSColor.verb(light: 0x8E5D1E, 0.12, dark: 0xE3B56D, 0.14, lightMore: 0x8E5D1E, 0.18, darkMore: 0xE3B56D, 0.22)
     static let danger = NSColor.verb(light: 0x972540, 1.00, dark: 0xEB869A, 1.00, lightMore: 0x972540, 1.00, darkMore: 0xEB869A, 1.00)
     static let shadow = NSColor.verb(light: 0x2A1F14, 0.28, dark: 0x000000, 0.50, lightMore: 0x2A1F14, 0.28, darkMore: 0x000000, 0.50)
-    static let surfaceNotch = NSColor.verb(light: 0x000000, 1.00, dark: 0x000000, 1.00, lightMore: 0x000000, 1.00, darkMore: 0x000000, 1.00)
-    static let textOnNotch = NSColor.verb(light: 0xEEE9DF, 1.00, dark: 0xEEE9DF, 1.00, lightMore: 0xEEE9DF, 1.00, darkMore: 0xEEE9DF, 1.00)
-    static let textOnNotchSecondary = NSColor.verb(light: 0xB7B2AA, 1.00, dark: 0xB7B2AA, 1.00, lightMore: 0xB7B2AA, 1.00, darkMore: 0xB7B2AA, 1.00)
-    static let accentOnNotch = NSColor.verb(light: 0xEA856A, 1.00, dark: 0xEA856A, 1.00, lightMore: 0xEA856A, 1.00, darkMore: 0xEA856A, 1.00)
 }
 
 /// Semantic colours for SwiftUI.
@@ -65,10 +61,6 @@ enum Palette {
     static let warningTint = Color(nsColor: NSPalette.warningTint)
     static let danger = Color(nsColor: NSPalette.danger)
     static let shadow = Color(nsColor: NSPalette.shadow)
-    static let surfaceNotch = Color(nsColor: NSPalette.surfaceNotch)
-    static let textOnNotch = Color(nsColor: NSPalette.textOnNotch)
-    static let textOnNotchSecondary = Color(nsColor: NSPalette.textOnNotchSecondary)
-    static let accentOnNotch = Color(nsColor: NSPalette.accentOnNotch)
 }
 
 /// Type sizes in points. Display sizes use New York, everything else SF Pro.
@@ -138,8 +130,6 @@ enum Sizing {
     static let notepadMaxWidth: CGFloat = 1200
     static let notepadMaxHeight: CGFloat = 1000
     static let notepadListBelow: CGFloat = 600
-    static let islandWing: CGFloat = 44
-    static let overlayTopGap: CGFloat = 8
     static let overlayOpenWidth: CGFloat = 440
     static let overlayBoxHeight: CGFloat = 253
     static let columnParagraph: CGFloat = 540
@@ -163,9 +153,6 @@ enum Motion {
     static let fast: Double = 0.12
     static let base: Double = 0.2
     static let slow: Double = 0.32
-    static let linger: Double = 2
-    static let lingerFailure: Double = 5
-    static let message: Double = 3
 }
 
 extension NSColor {

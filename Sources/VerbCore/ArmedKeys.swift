@@ -1,13 +1,12 @@
 import Foundation
 
-/// Whether the box or the answer card may take Return and Escape. It takes them only as the
-/// first keys after it appears: once a key or a click has come, the user has moved on, and a
-/// card that finishes later, or a box that waited while the next dictation was said, must not
-/// take them back.
+/// Whether the answer box may take Return and Escape. It takes them only as the first keys after
+/// it appears: once a key or a click has come, the user has moved on, and a box that finishes
+/// later must not take them back.
 public struct ArmedKeys: Sendable, Equatable {
     private var movedOn = false
     public init() {}
-    /// A new box or card is shown.
+    /// A new box is shown.
     public mutating func appeared() { movedOn = false }
     /// A key or a click came.
     public mutating func inputCame() { movedOn = true }

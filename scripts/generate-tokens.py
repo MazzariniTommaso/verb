@@ -39,8 +39,6 @@ REQUIRED = [
     ("border-strong", "surface-sunken", 3.0), ("control-on", "surface-selected", 3.0),
     # The overlay over other apps.
     ("text-primary", "surface-overlay", 4.5), ("text-secondary", "surface-overlay", 4.5), ("accent", "surface-overlay", 3.0),
-    # The island under the notch, black in both themes.
-    ("text-on-notch", "surface-notch", 4.5), ("text-on-notch-secondary", "surface-notch", 4.5), ("accent-on-notch", "surface-notch", 3.0),
 ]
 # With Increase Contrast, hairlines must read as lines too.
 REQUIRED_CONTRAST = REQUIRED + [("border-subtle", "surface-page", 3.0), ("border-subtle", "surface-raised", 3.0)]

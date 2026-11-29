@@ -160,11 +160,6 @@ struct SettingsView: View {
                     .frame(width: 120)
             }
             .help(t("The last three seconds are counted down in the overlay: speak and it goes on.", "Gli ultimi tre secondi sono contati nella capsula: parla e continua."))
-            Hairline()
-            SettingRow(title: t("Overlay", "Capsula"), detail: model.settings.overlayPosition.detail(t)) {
-                Segmented(title: t("Overlay", "Capsula"), values: OverlayPosition.allCases, selection: $model.settings.overlayPosition, label: { $0.title(t) }).fixedSize()
-            }
-            .help(model.keysCantFinish ? t("Without Accessibility its stop and cancel buttons stay in sight.", "Senza Accessibilità i pulsanti per terminare e annullare restano visibili.") : t("Space finishes and Escape cancels, as always.", "Spazio termina ed Esc annulla, come sempre."))
         }
     }
 

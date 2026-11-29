@@ -81,39 +81,3 @@ public struct WindowButtons: Equatable, Sendable {
     public var railWidth: CGFloat { (frame.maxX + frame.minX).rounded(.up) }
     public var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
 }
-
-/// The notch style on one screen: under the notch where the screen has one, hanging from the top
-/// edge where it has none. Measures are in points, from the screen's left edge.
-public struct IslandGeometry: Equatable, Sendable {
-    /// The notch, or nil on a screen without one.
-    public var notch: CGSize?
-    /// The menu bar's height on that screen, 0 where there is none.
-    public var menuBar: CGFloat
-    /// The middle of the notch, or of the screen without one.
-    public var center: CGFloat
-
-    public init(notch: CGSize? = nil, menuBar: CGFloat = 0, center: CGFloat = 0) {
-        self.notch = notch; self.menuBar = menuBar; self.center = center
-    }
-
-    /// A screen as AppKit describes it: its width, the free areas left and right of the notch
-    /// (nil without one), the safe area's top inset and the menu bar's height.
-    public static func screen(width: CGFloat, left: CGSize?, right: CGSize?, safeTop: CGFloat, menuBar: CGFloat) -> IslandGeometry {
-        let bar = max(0, menuBar)
-        guard let left, let right, safeTop > 0 else { return IslandGeometry(notch: nil, menuBar: bar, center: width / 2) }
-        let notch = width - left.width - right.width
-        guard notch > 0 else { return IslandGeometry(notch: nil, menuBar: bar, center: width / 2) }
-        return IslandGeometry(notch: CGSize(width: notch, height: safeTop), menuBar: bar, center: left.width + notch / 2)
-    }
-
-    public var hasNotch: Bool { notch != nil }
-
-    /// The band at the top the island's content stays within: the menu bar's height, so the wings
-    /// show no strip below it, or the notch's where the menu bar is hidden. Without a notch there is none.
-    public var band: CGFloat { notch.map { menuBar > 0 ? menuBar : $0.height } ?? 0 }
-
-    /// Where the island's left edge goes for a width, keeping it on the notch's middle. With
-    /// `notchOffset`, the notch is that far from the island's left edge instead of in the middle of
-    /// it, as when only the right wing is drawn.
-    public func left(for width: CGFloat, notchOffset: CGFloat? = nil) -> CGFloat { (center - (notchOffset ?? width / 2)).rounded() }
-}

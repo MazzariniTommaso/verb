@@ -177,7 +177,7 @@ enum Italian {
         "Download the speech model before your first dictation.": "Scarica il modello vocale prima della prima dettatura.",
         "Download the speech model in Models to try the phrase.": "Scarica il modello vocale in Modelli per provare la frase di attivazione.",
         "Dictation is disabled in this sensitive field.": "La dettatura è disattivata in questo campo protetto.",
-        "Select some text first.": "Prima seleziona un testo.",
+        "Select some text first.": "Seleziona prima del testo.",
         "Choose a writing model in Models first.": "Prima scegli un modello di scrittura in Modelli.",
         "For a new voice edit, select the original text and record your instruction again.": "Per una nuova modifica a voce, seleziona il testo originale e registra di nuovo l'istruzione.",
         // Engine and core errors

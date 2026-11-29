@@ -125,20 +125,6 @@ extension CleanupProvider {
         }
     }
 }
-extension OverlayPosition {
-    func title(_ t: Lang) -> String {
-        switch self {
-        case .top: return t("Top", "In alto")
-        case .bottom: return t("Bottom", "In basso")
-        }
-    }
-    func detail(_ t: Lang) -> String {
-        switch self {
-        case .top: return t("Under the notch, or a capsule below the menu bar on a screen without one.", "Sotto il notch, o una capsula sotto la barra dei menu su uno schermo che non ce l’ha.")
-        case .bottom: return t("A capsule above the Dock, with the time. It stays where it is.", "Una capsula sopra il Dock, con il tempo. Resta dov’è.")
-        }
-    }
-}
 extension CleanupPolicy {
     func title(_ t: Lang) -> String {
         switch self { case .always: return t("Always", "Sempre"); case .whenNeeded: return t("When needed", "Solo se serve"); case .never: return t("Never", "Mai") }
@@ -237,7 +223,6 @@ extension AppModel {
         case .idle:
             switch outcome {
             case .cancelled: return t("Cancelled", "Annullata")
-            case .copied: return t("Copied to clipboard", "Copiata negli appunti")
             default: return t.outcome(status)
             }
         case .authorizing: return t("Getting the microphone ready", "Preparo il microfono")
@@ -268,7 +253,6 @@ extension AppModel {
         case .failed: return t("The dictation didn’t work. ", "La dettatura non è riuscita. ") + (notice.map { t.message($0) } ?? "")
         case .cancelled: return t("Cancelled", "Annullata")
         case .empty: return t("No speech heard", "Nessuna voce sentita")
-        case .copied: return t("Copied", "Copiata")
         case .hint, .learned: return t.message(status)
         case .none: return ""
         }
