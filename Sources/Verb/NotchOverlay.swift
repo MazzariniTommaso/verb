@@ -82,7 +82,7 @@ struct NotchOverlay: View {
         }
     }
 
-    private func leftWidth(_ scene: OverlayScene) -> CGFloat { scene.lead == .editing ? 64 : Sizing.islandWing }
+    private func leftWidth(_ scene: OverlayScene) -> CGFloat { scene.lead == .editing || scene.behind ? 64 : Sizing.islandWing }
     /// Whether the left symbol fits between the menus of the app in front and the notch.
     private func fits(_ scene: OverlayScene) -> Bool {
         scene.lead != nil && MenuRoom.leftFits(Double(leftWidth(scene)), free: hover.leftRoom.map(Double.init))
@@ -103,7 +103,7 @@ struct NotchOverlay: View {
             let centre = UnevenRoundedRectangle(bottomLeadingRadius: fits ? 0 : Self.notchRadius, bottomTrailingRadius: right ? 0 : Self.notchRadius, style: .continuous)
                 .fill(Palette.surfaceNotch).frame(width: notch.width, height: max(notch.height, band))
             let rightWing = HStack(spacing: Space.sm) {
-                if !fits, let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
+                if !fits, scene.lead != nil { SceneLead(scene: scene, meter: meter) }
                 TrailContent(trail: scene.trail)
             }
             .padding(.leading, right ? 12 : 0).padding(.trailing, right ? (scene.trail == .none || scene.trail == .time ? 14 : 6) : 0)
@@ -112,7 +112,7 @@ struct NotchOverlay: View {
             .background(UnevenRoundedRectangle(bottomTrailingRadius: Radius.lg, style: .continuous).fill(Palette.surfaceNotch))
             if fits {
                 IslandRow {
-                    Group { if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter).frame(minWidth: leftWidth(scene)) } }
+                    Group { if scene.lead != nil { SceneLead(scene: scene, meter: meter).frame(minWidth: leftWidth(scene)) } }
                         .frame(height: band)
                         .background(UnevenRoundedRectangle(bottomLeadingRadius: Radius.lg, style: .continuous).fill(Palette.surfaceNotch))
                     centre
@@ -124,7 +124,7 @@ struct NotchOverlay: View {
             }
         } else {
             HStack(spacing: Space.sm) {
-                if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
+                if scene.lead != nil { SceneLead(scene: scene, meter: meter) }
                 TrailContent(trail: scene.trail)
             }
             .padding(.horizontal, scene.trail == .none ? 0 : 12)
@@ -140,7 +140,7 @@ struct NotchOverlay: View {
         let box = scene.body == .paste || scene.body == .answer
         return VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
-                if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
+                if scene.lead != nil { SceneLead(scene: scene, meter: meter) }
                 Spacer(minLength: 0)
                 TrailContent(trail: scene.trail)
             }

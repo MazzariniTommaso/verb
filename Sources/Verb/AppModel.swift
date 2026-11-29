@@ -490,8 +490,10 @@ struct SheetWriting: Equatable {
     private let services: Bool
 
     var busy: Bool { phase != .idle }
-    /// A meeting is being recorded or written down: the overlay stays in view, whatever its position.
-    var meetingActive: Bool { if case .idle = meeting { return false }; return true }
+    /// A dictation is being written, so the next one is recorded behind it.
+    var writingBehind: Bool { runningMode != nil || behindPreview }
+    /// For the renderer: a dictation is shown as still being written behind the recording.
+    var behindPreview = false
     /// False while the interface is drawn alone, for snapshots and checks: no engine may start.
     var runsServices: Bool { services }
     var writerReady: Bool {

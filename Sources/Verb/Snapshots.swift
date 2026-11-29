@@ -141,6 +141,16 @@ import VerbEngine
                     try save("overlay-bottom-working", OverlayBackdrop(), width: 460, height: 120)
                     model.phase = .idle; model.outcome = .delivered; model.status = "Paste sent to Mail"
                     try save("overlay-bottom-done", OverlayBackdrop(), width: 460, height: 120)
+                    // The next dictation is said while the last is still being written; a meeting in view.
+                    model.phase = .recording; model.outcome = .none; model.behindPreview = true
+                    try save("overlay-bottom-queue", OverlayBackdrop(), width: 460, height: 120)
+                    model.behindPreview = false
+                    model.phase = .idle; model.overlayResting = true
+                    model.meeting = .recording(Date().addingTimeInterval(-754))
+                    try save("overlay-bottom-meeting", OverlayBackdrop(), width: 460, height: 120)
+                    model.meeting = .writing("Writing the notes")
+                    try save("overlay-bottom-meeting-writing", OverlayBackdrop(), width: 460, height: 120)
+                    model.meeting = .idle; model.overlayResting = false
                     model.phase = .recording; model.outcome = .none
                     // Over real content: a dark editor and a white page.
                     try save("overlay-recording-over-editor", OverlayBackdrop(ground: .editor), width: 460, height: 120)
@@ -168,6 +178,9 @@ import VerbEngine
                         // Closed: symbols beside the notch.
                         model.phase = .recording; model.handsFree = true; model.elapsed = 12
                         try island("recording", height: 80)
+                        model.behindPreview = true
+                        try island("recording-behind", height: 80)
+                        model.behindPreview = false
                         // The menus of the app in front reach the notch: the dot goes to the right.
                         if tag.isEmpty { try island("recording-crowded", height: 80, room: 12) }
                         model.phase = .polishing
@@ -367,7 +380,7 @@ import VerbEngine
         model.restorable = nil; model.keptRecording = false; model.pasteBox = nil; model.pasteCopied = false
         model.askingOnly = false; model.answer = nil; model.answerArmed = false; model.conversation = []
         model.meetingOffer = nil; model.meetingEnded = nil; model.coach = nil; model.pendingSuggestion = nil
-        model.blockedPreview = nil; model.keysBlockedBy = nil
+        model.blockedPreview = nil; model.keysBlockedBy = nil; model.behindPreview = false
     }
 
     private static func image<V: View>(_ view: V, dark: Bool) throws -> NSImage {

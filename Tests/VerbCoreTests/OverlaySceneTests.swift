@@ -22,6 +22,23 @@ final class OverlaySceneTests: XCTestCase {
         XCTAssertEqual(scene { $0.activity = .recording; $0.armedCancel = true; $0.silenceLeft = 2 }.body, .message)
     }
 
+    func testARecordingShowsThatTheLastDictationIsStillBeingWritten() {
+        XCTAssertEqual(scene { $0.activity = .recording; $0.writingBehind = true }, OverlayScene(lead: .recording, trail: .stop, behind: true))
+        XCTAssertTrue(scene { $0.activity = .recording; $0.mode = .ask; $0.writingBehind = true }.behind)
+        XCTAssertFalse(scene { $0.activity = .recording }.behind)
+        XCTAssertFalse(scene { $0.activity = .working; $0.writingBehind = true }.behind, "only a recording has one behind it")
+        XCTAssertFalse(scene { $0.writingBehind = true }.behind)
+    }
+
+    func testAMeetingKeepsTheOverlayInViewWhateverItsPosition() {
+        XCTAssertTrue(OverlayFacts.Meeting.recording.staysInView)
+        XCTAssertTrue(OverlayFacts.Meeting.writing.staysInView)
+        XCTAssertFalse(OverlayFacts.Meeting.idle.staysInView)
+        // With nothing else to say, what is left on show is the meeting, with its time.
+        XCTAssertEqual(scene { $0.meeting = .recording; $0.ending = .delivered }.lead, .done(asSaid: false), "a dictation's ending is said first")
+        XCTAssertEqual(scene { $0.meeting = .recording }, OverlayScene(lead: .meeting, trail: .time))
+    }
+
     func testAQuestionOpensTheBoxAsYouSpeak() {
         XCTAssertEqual(scene { $0.activity = .recording; $0.mode = .ask }, OverlayScene(lead: .recording, trail: .stop, body: .answer))
         XCTAssertEqual(scene { $0.activity = .working; $0.mode = .ask; $0.answer = true }.body, .answer)

@@ -23,6 +23,7 @@ extension AppModel {
         facts.silenceLeft = phase == .recording ? silenceLeft : nil
         facts.armedCancel = cancelArmed && phase == .recording
         facts.waitBusy = pressedWhileBusy
+        facts.writingBehind = writingBehind
         facts.ending = endingFact
         // Once the island has gone back to rest, how the last dictation ended has been said.
         if overlayResting, phase == .idle { facts.ending = .none }
@@ -33,16 +34,22 @@ extension AppModel {
         facts.answer = answer != nil || ((askingOnly || activeMode == .ask) && phase != .idle)
         facts.paste = pasteBox != nil
         facts.pasteCopied = pasteCopied
-        switch meeting {
-        case .idle: facts.meeting = .idle
-        case .recording: facts.meeting = .recording
-        case .writing: facts.meeting = .writing
-        }
+        facts.meeting = meetingFact
         facts.blocked = blockedState
         facts.hovering = hovering
         facts.messageFresh = fresh
         return facts
     }
+
+    var meetingFact: OverlayFacts.Meeting {
+        switch meeting {
+        case .idle: .idle
+        case .recording: .recording
+        case .writing: .writing
+        }
+    }
+    /// A meeting is being recorded or written down: the overlay stays in view, whatever its position.
+    var meetingActive: Bool { meetingFact.staysInView }
 
     /// How the last dictation or action ended, as the overlay reads it.
     var endingFact: OverlayFacts.Ending {
@@ -227,6 +234,25 @@ struct LeadSymbol: View {
     }
     private func symbol(_ name: String, _ color: Color, weight: Font.Weight = .medium) -> some View {
         Image(systemName: name).font(.system(size: 13, weight: weight)).foregroundStyle(color)
+    }
+}
+
+/// The symbol of a scene, with the mark that says the dictation before this one is still being written.
+struct SceneLead: View {
+    let scene: OverlayScene
+    let meter: LevelMeter
+    @Environment(\.lang) private var t
+    var body: some View {
+        if let lead = scene.lead {
+            HStack(spacing: Space.xs) {
+                LeadSymbol(lead: lead, meter: meter)
+                if scene.behind {
+                    InkDrops(width: 16, height: 10).help(t("Still writing the last dictation", "Sto ancora scrivendo la dettatura precedente"))
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(scene.behind ? t("Recording. The last dictation is still being written.", "In registrazione. La dettatura precedente è ancora in scrittura.") : "")
+        }
     }
 }
 

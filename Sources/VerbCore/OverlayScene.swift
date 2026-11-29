@@ -7,7 +7,11 @@ public struct OverlayFacts: Equatable, Sendable {
     /// How the last dictation or action ended, while the overlay still says so.
     public enum Ending: Equatable, Sendable { case none, delivered, asSaid, copied, pasted, notPasted, failed, cancelled, empty, hint, learned }
     public enum Prompt: Equatable, Sendable { case meetingOffer, callEnded, coach, suggestion }
-    public enum Meeting: Equatable, Sendable { case idle, recording, writing }
+    public enum Meeting: Equatable, Sendable {
+        case idle, recording, writing
+        /// A meeting is on: the overlay stays in view, at the top and at the bottom, until it ends.
+        public var staysInView: Bool { self != .idle }
+    }
     /// What stops dictation until it is fixed. Secure input carries no app name here: the app
     /// reads it for the sentence.
     public enum Blocked: Equatable, Sendable { case accessibility, secureInput, microphone }
@@ -24,6 +28,8 @@ public struct OverlayFacts: Equatable, Sendable {
     public var armedCancel = false
     /// The keys went down while the last dictation was still being written.
     public var waitBusy = false
+    /// A dictation is still being written while the next one is recorded.
+    public var writingBehind = false
     public var ending: Ending = .none
     /// A cancelled dictation can still be written down.
     public var restorable = false
@@ -87,8 +93,10 @@ public struct OverlayScene: Equatable, Sendable {
     public var lead: Lead?
     public var trail: Trail = .none
     public var body: Body = .none
+    /// A dictation said before this one is still being written: a small mark beside the symbol.
+    public var behind = false
 
-    public init(lead: Lead? = nil, trail: Trail = .none, body: Body = .none) { self.lead = lead; self.trail = trail; self.body = body }
+    public init(lead: Lead? = nil, trail: Trail = .none, body: Body = .none, behind: Bool = false) { self.lead = lead; self.trail = trail; self.body = body; self.behind = behind }
 
     /// Nothing to show: the overlay hides, or under a notch only the notch remains.
     public var isEmpty: Bool { lead == nil && body == .none }
@@ -96,6 +104,11 @@ public struct OverlayScene: Equatable, Sendable {
     public var isOpen: Bool { body != .none }
 
     public static func of(_ facts: OverlayFacts) -> OverlayScene {
+        var scene = shown(facts)
+        scene.behind = facts.activity == .recording && facts.writingBehind
+        return scene
+    }
+    private static func shown(_ facts: OverlayFacts) -> OverlayScene {
         switch facts.activity {
         case .recording:
             let lead: Lead = facts.mode == .edit ? .editing : .recording

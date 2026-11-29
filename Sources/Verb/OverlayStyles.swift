@@ -101,7 +101,7 @@ struct CapsuleOverlay: View {
             row(scene, open: false)
         } else {
             HStack(spacing: Space.sm) {
-                if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
+                if scene.lead != nil { SceneLead(scene: scene, meter: meter) }
                 TrailContent(trail: scene.trail)
             }
             .padding(.horizontal, scene.trail == .none ? 0 : 12)
@@ -121,7 +121,7 @@ struct CapsuleOverlay: View {
                 if recording, scene.lead == .recording || scene.lead == .editing, scene.body != .answer { row(scene, open: true) }
                 else {
                     HStack(spacing: Space.sm) {
-                        if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
+                        if scene.lead != nil { SceneLead(scene: scene, meter: meter) }
                         Spacer(minLength: 0)
                         TrailContent(trail: scene.trail)
                     }
@@ -139,7 +139,7 @@ struct CapsuleOverlay: View {
         let t = model.lang
         let countdown: Int? = { if case .countdown(let seconds) = scene.trail { return seconds }; return nil }()
         HStack(spacing: Space.sm) {
-            if let lead = scene.lead { LeadSymbol(lead: lead, meter: meter) }
+            if scene.lead != nil { SceneLead(scene: scene, meter: meter) }
             VoiceDotsView(meter: meter, color: Palette.textPrimary)
             if open { Spacer(minLength: 0) }
             if let countdown { CountdownRing(seconds: countdown) }
