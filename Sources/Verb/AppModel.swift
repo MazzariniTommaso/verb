@@ -259,15 +259,15 @@ struct SheetWriting: Equatable {
     @Published var answer: AnswerCard?
     /// The questions and answers while the box stays open, so the next question follows on.
     var conversation: [Assistant.Turn] = []
-    /// An app for calls started using the microphone: the overlay offers to record it.
-    @Published var meetingOffer: String?
-    /// The call being recorded seems over: the overlay asks whether to stop.
-    @Published var meetingEnded: String?
+    /// An app for calls started using the microphone: a notification offers to record it.
+    var meetingOffer: String?
+    /// The call being recorded seems over: a notification asks whether to stop.
+    var meetingEnded: String?
     /// Notices calls, and calls that end.
     var meetingWatch = MeetingWatch()
     var meetingWatchTimer: Timer?
-    /// The first dictation in an app, guided step by step.
-    @Published var coach: CoachStep?
+    /// The small thing Home teaches now, if any: a hint, or the first message in an app.
+    @Published var tip: HomeTip?
     var coachTask: Task<Void, Never>?
     /// Seconds left before a hands-free dictation finishes on silence, in its last few.
     @Published var silenceLeft: Int?
@@ -603,6 +603,7 @@ struct SheetWriting: Equatable {
         // Someone who has dictated for a while is past the first days: no hints for beginners.
         if settings.coaching?.firstRun == nil { settings.coachingState.firstRun = stats.dictations > 20 ? .distantPast : Date() }
         watchMeetings()
+        if services { SystemNotice.onAction = { [weak self] action, _ in self?.noticeAction(action) } }
         configureKeys()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshPermissions() } }
         watchDevices()

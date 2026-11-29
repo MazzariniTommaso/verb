@@ -435,24 +435,57 @@ private final class AudioSink: @unchecked Sendable {
     }
 }
 
-/// A sentence in Notification Centre, for what stops dictation until it is fixed. It never holds
-/// dictated text. Asked for the first time one is needed; refused, it does nothing more.
+/// Notification Centre, for what needs you while you are in another app: what stops dictation
+/// until it is fixed, and a call to record or to stop. It never holds dictated text. Asked for the
+/// first time one is needed; refused, it does nothing more.
 enum SystemNotice {
-    static func post(_ sentence: String) {
-        // Notification Centre needs the app bundle: a bare binary, as in renders and checks, has none.
-        guard !sentence.isEmpty, Bundle.main.bundlePath.hasSuffix(".app") else { return }
+    /// A button on a notification; its identifier comes back through `onAction`.
+    struct Button { let id: String, title: String }
+    /// Called with the identifier of the button pressed and what the notification carried.
+    @MainActor static var onAction: ((String, [AnyHashable: Any]) -> Void)?
+    private static let responder = Responder()
+    @MainActor private static var categories: [String: UNNotificationCategory] = [:]
+    /// Notification Centre needs the app bundle: a bare binary, as in renders and checks, has none.
+    private static var available: Bool { Bundle.main.bundlePath.hasSuffix(".app") }
+
+    /// `id` replaces the notification with the same one; `category` names the buttons.
+    @MainActor static func post(_ sentence: String, title: String = "Verb", id: String = UUID().uuidString, category: String? = nil, buttons: [Button] = [], info: [String: String] = [:]) {
+        guard !sentence.isEmpty, available else { return }
         let center = UNUserNotificationCenter.current()
+        center.delegate = responder
+        if let category, !buttons.isEmpty {
+            categories[category] = UNNotificationCategory(identifier: category, actions: buttons.map { UNNotificationAction(identifier: $0.id, title: $0.title, options: []) }, intentIdentifiers: [])
+            center.setNotificationCategories(Set(categories.values))
+        }
+        let kind = category ?? ""
         center.getNotificationSettings { settings in
             func send() {
                 let content = UNMutableNotificationContent()
-                content.title = "Verb"; content.body = sentence
-                center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+                content.title = title; content.body = sentence; content.userInfo = info; content.categoryIdentifier = kind
+                center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
             }
             switch settings.authorizationStatus {
             case .authorized, .provisional: send()
             case .notDetermined: center.requestAuthorization(options: [.alert]) { granted, _ in if granted { send() } }
             default: break
             }
+        }
+    }
+    /// Takes a notification back, as when the call it offered to record has ended.
+    static func withdraw(_ id: String) {
+        guard available else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
+    }
+
+    /// Shows notifications while Verb is in front, and hands a pressed button to `onAction`.
+    private final class Responder: NSObject, UNUserNotificationCenterDelegate {
+        func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void) {
+            completion([.banner, .list])
+        }
+        func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completion: @escaping () -> Void) {
+            let action = response.actionIdentifier, info = response.notification.request.content.userInfo
+            Task { @MainActor in SystemNotice.onAction?(action, info) }
+            completion()
         }
     }
 }

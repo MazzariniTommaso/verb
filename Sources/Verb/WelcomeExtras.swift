@@ -101,7 +101,7 @@ struct TryInAnApp: View {
         Card(lifted: true) {
             VStack(alignment: .leading, spacing: Space.md) {
                 Rubric(text: t("Try it in an app", "Provalo in un’app"))
-                Text(t("Verb opens it and shows you where to click and when to speak.", "Verb la apre e ti mostra dove cliccare e quando parlare."))
+                Text(t("Home shows you where to click and when to speak.", "La Home ti mostra dove cliccare e quando parlare."))
                     .font(Typeface.text(TypeSize.footnote)).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
                 FlowRow(spacing: Space.sm) {
                     ForEach(model.coachApps.prefix(5), id: \.bundleID) { app in

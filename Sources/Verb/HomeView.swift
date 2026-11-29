@@ -13,6 +13,7 @@ struct HomeView: View {
         PageScroll(cap: layout.size == .extraLarge ? Sizing.gridExtraLarge : layout.sideBySide ? Sizing.gridLarge : Sizing.contentMax) {
             header
             if needsSetup { FirstSteps() }
+            if let tip = model.tip { TipCard(tip: tip) }
             // Your words first; the numbers after them.
             if model.latestText.isEmpty { FirstPage() } else { LatestWords() }
             let typing = model.settings.coachingState.typingSpeed ?? DictationStats.typingWordsPerMinute
@@ -252,6 +253,46 @@ private struct FirstSteps: View {
         .padding(.vertical, Space.sm)
         .frame(minHeight: Sizing.controlMin + Space.sm)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// One small thing Home teaches, with a way to close it. Hints and the first message in an app
+/// are said here and nowhere else: nothing teaching appears over other apps.
+private struct TipCard: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.lang) private var t
+    let tip: HomeTip
+    var body: some View {
+        let keys = model.settings.keyOptions.dictation.map { t.keys($0.label) } ?? "fn"
+        Card {
+            HStack(alignment: .center, spacing: Space.base) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Overline(text: title)
+                    Text(sentence(keys)).font(Typeface.text(TypeSize.body)).foregroundStyle(Palette.textPrimary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: Space.base)
+                if case .firstMessage(let app, let id) = tip {
+                    Button(t("Open \(app)", "Apri \(app)")) { model.openCoachApp(id) }.buttonStyle(VerbButtonStyle(kind: .secondary, compact: true))
+                }
+                Button(t("Close", "Chiudi")) { model.dismissTip() }.buttonStyle(VerbButtonStyle(kind: .quiet, compact: true))
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+    private var title: String {
+        switch tip {
+        case .otherKeys, .sayIt: return t("Tip", "Suggerimento")
+        case .firstMessage: return t("Your first message", "Il tuo primo messaggio")
+        case .firstMessageDone: return t("Done", "Fatto")
+        }
+    }
+    private func sentence(_ keys: String) -> String {
+        switch tip {
+        case .otherKeys: return t("To dictate, hold \(keys).", "Per dettare, tieni premuto \(keys).")
+        case .sayIt: return t("Quicker by voice: hold \(keys) and say it.", "Più veloce a voce: tieni premuto \(keys) e dillo.")
+        case .firstMessage(let app, _): return t("Open \(app), click where you write a message, then hold \(keys) and say it.", "Apri \(app), clicca dove scrivi un messaggio, poi tieni premuto \(keys) e dillo.")
+        case .firstMessageDone: return t("That’s it: it works the same in every app.", "Ecco fatto: funziona così in ogni app.")
+        }
     }
 }
 

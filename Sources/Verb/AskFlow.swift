@@ -179,7 +179,7 @@ extension AppModel {
     // MARK: Calls
 
     /// Every few seconds while meeting detection is on: the apps on a call are checked, and a call
-    /// that starts or ends is said in the overlay.
+    /// that starts or ends is said in a notification, with buttons to record or to stop.
     func watchMeetings() {
         meetingWatchTimer?.invalidate(); meetingWatchTimer = nil
         guard runsServices, settings.meetingDetection else { meetingOffer = nil; return }
@@ -200,9 +200,14 @@ extension AppModel {
         switch meetingWatch.update(calls: calls, now: Date().timeIntervalSinceReferenceDate, recording: recording) {
         case .offer(let app)?:
             guard meeting == .idle else { return }
-            meetingOffer = app; flashOutcome?()
-        case .ended(let app)?: meetingEnded = app; flashOutcome?()
-        case nil: if meetingOffer != nil, !calls.contains(meetingOffer ?? "") { meetingOffer = nil; flashOutcome?() }
+            meetingOffer = app
+            SystemNotice.post(lang("Record it and write the notes?", "Registrarla e scrivere le note?"), title: lang("Call on \(app)", "Chiamata su \(app)"), id: Self.callNotice, category: "verb.call.offer",
+                              buttons: [.init(id: "call.record", title: lang("Record", "Registra"))])
+        case .ended(let app)?:
+            meetingEnded = app
+            SystemNotice.post(lang("Stop and write the notes.", "Ferma e scrivi le note."), title: lang("Call on \(app) ended?", "Chiamata su \(app) finita?"), id: Self.callNotice, category: "verb.call.ended",
+                              buttons: [.init(id: "call.stop", title: lang("Stop", "Ferma")), .init(id: "call.keep", title: lang("Keep going", "Continua"))])
+        case nil: if meetingOffer != nil, !calls.contains(meetingOffer ?? "") { meetingOffer = nil; SystemNotice.withdraw(Self.callNotice) }
         }
     }
     func acceptMeetingOffer() {
@@ -211,19 +216,29 @@ extension AppModel {
         meetingWatch.recording(app)
         startMeeting()
     }
-    func declineMeetingOffer() { meetingOffer = nil; flashOutcome?() }
     func endCall() { meetingEnded = nil; stopMeeting() }
-    func keepCall() { meetingEnded = nil; flashOutcome?() }
+    func keepCall() { meetingEnded = nil }
+    /// A button on a notification was pressed.
+    func noticeAction(_ action: String) {
+        switch action {
+        case "call.record": acceptMeetingOffer()
+        case "call.stop": endCall()
+        case "call.keep": keepCall()
+        default: break
+        }
+    }
+    /// One notification at a time for a call: its end replaces the offer to record it.
+    static let callNotice = "verb.call"
 
-    // MARK: Hints of the first days
+    // MARK: Hints of the first days, shown on Home
 
     /// Modifiers held alone and let go: the dictation keys may have been meant.
     func lonePress(_ modifiers: KeyModifiers, held: Double) {
-        guard !busy, let dictation = settings.keyOptions.dictation, dictation.isModifierOnly else { return }
+        guard !busy, tip == nil, let dictation = settings.keyOptions.dictation, dictation.isModifierOnly else { return }
         var coaching = settings.coachingState
         guard coaching.lonePress(modifiers, held: held, dictation: dictation.modifiers, recent: &lonePresses, now: Date()) else { return }
         settings.coachingState = coaching
-        hint("To dictate, hold \(dictation.label).")
+        tip = HomeTip.shown(.otherKeys, over: tip)
     }
     /// A microphone took this long to open: slow ones are said, once a week.
     func microphoneOpened(id: String, name: String, seconds: Double) {
@@ -235,10 +250,10 @@ extension AppModel {
     }
     /// Typing a long text by hand in the first days: a reminder that speaking is quicker.
     func typedLong(_ count: Int) {
-        guard !busy, answer == nil, let keys = settings.keyOptions.dictation else { return }
+        guard !busy, answer == nil, tip == nil, settings.keyOptions.dictation != nil else { return }
         var coaching = settings.coachingState
         guard coaching.nudge(typed: count, lastDictation: history.first(where: { $0.mode == .dictation })?.createdAt, now: Date()) else { return }
         settings.coachingState = coaching
-        hint("Quicker by voice: hold \(keys.label) and say it.")
+        tip = HomeTip.shown(.sayIt, over: tip)
     }
 }

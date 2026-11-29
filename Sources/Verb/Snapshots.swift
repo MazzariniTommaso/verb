@@ -133,6 +133,10 @@ import VerbEngine
                         Snapshots.calm(model)
                     }
                     model.phase = .idle; model.outcome = .delivered; model.status = "Ready when you are"; model.meter.reset()
+                    // Home with the one tip it may teach.
+                    model.page = .home; model.tip = .firstMessage(app: t("Messages", "Messaggi"), bundleID: "com.apple.MobileSMS")
+                    try save("page-home-tip", MainView().modifier(WindowChrome()), width: 1080, height: 780)
+                    model.tip = nil
 
                     // Sheets and the menu header.
                     if let record = model.history.first { try save("sheet-history", HistoryDetail(record: record), width: 680) }

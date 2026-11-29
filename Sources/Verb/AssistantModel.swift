@@ -22,13 +22,6 @@ struct AnswerCard: Equatable, Identifiable {
     var canInsert = false
 }
 
-/// The first dictation in an app, with Verb beside you: click into the field, then speak.
-enum CoachStep: Equatable {
-    case click(app: String, bundleID: String)
-    case speak(app: String, bundleID: String)
-    case done(app: String)
-}
-
 /// The parts of a long recording written down while it still records, cut where the final pass
 /// cuts them, so the text at the end is the same and only the last part is left to do.
 @MainActor final class TranscriptAhead {
