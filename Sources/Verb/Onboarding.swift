@@ -976,8 +976,8 @@ struct KeyLegend: View {
         Grid(alignment: .leading, horizontalSpacing: Space.xl, verticalSpacing: Space.sm) {
             row(t("Dictate", "Detta"), t("hold, speak, let go", "tieni premuto, parla, lascia"), keys.dictation.map { $0.parts.map(t.keys) })
             row(t("Hands-free", "A mani libere"), t("then Space finishes, Escape cancels", "poi Spazio termina, Esc annulla"), keys.dictation.map { $0.parts.map(t.keys) + ["+", t.keys("Space")] })
-            row(t("Edit or ask", "Modifica o chiedi"), t("with text selected it edits; without, ask", "con un testo selezionato modifica; senza, chiedi"), keys.voiceEdit.map { $0.parts.map(t.keys) })
-            row(t("Ask a question", "Fai una domanda"), t("hold, ask; the answer comes in the overlay", "tieni premuto, chiedi; la risposta arriva nella capsula"), keys.ask.map { $0.parts.map(t.keys) })
+            row(t("Edit the selection", "Modifica la selezione"), t("select text, hold, say the change", "seleziona un testo, tieni premuto, di’ la modifica"), keys.voiceEdit.map { $0.parts.map(t.keys) })
+            row(t("Ask or do", "Chiedi o fai"), t("hold, ask or say what to write; the answer comes in the overlay", "tieni premuto, chiedi o di’ cosa scrivere; la risposta arriva nella capsula"), keys.ask.map { $0.parts.map(t.keys) })
             row(t("Paste the last dictation", "Incolla l’ultima dettatura"), nil, keys.pasteLast.map { $0.parts.map(t.keys) })
             row(t("Copy the last dictation", "Copia l’ultima dettatura"), nil, keys.copyLast.map { $0.parts.map(t.keys) })
             row(t("Notepad", "Blocco note"), t("over any app", "sopra qualsiasi app"), keys.notepad.map { $0.parts.map(t.keys) })

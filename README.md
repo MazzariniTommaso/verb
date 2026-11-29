@@ -39,7 +39,7 @@ Why it's worth a look if you write software:
 - **Fast by default.** Deterministic rules clean every dictation instantly. The language model steps in only when the words call for it: a spoken correction, a list, a long passage.
 - **Bring your own model.** A private [Ollama](https://ollama.com) instance, any OpenAI-compatible endpoint, or the **Claude Code, Codex, Cursor, Gemini or Copilot CLI you're already signed in to**, run in a sandbox with every tool disabled.
 - **Code by voice.** In editors and terminals Verb reads the open project: “user id” becomes `userId`, “app model dot swift” becomes `AppModel.swift`, and in a terminal “tag index dot ts” becomes `@src/index.ts` for Claude Code.
-- **Ask, not only dictate.** Hold **⌥⌘** and ask: the writing model answers in the overlay's box, and the next question follows on from the last. With nothing selected, the edit keys take a request: Verb writes the reply you describe where the cursor is, answers a question, or does it on the Mac (opens an app or a site, finds a file, adds a word to the dictionary).
+- **Ask, not only dictate.** Hold **⌥⌘** and ask: the writing model answers in the overlay's box, and the next question follows on from the last. The same keys take any request: Verb writes the reply you describe where the cursor is, or does it on the Mac (opens an app or a site, finds a file, adds a word to the dictionary).
 - **Nothing gets lost.** The raw transcript is saved before any rewriting, the clipboard is always given back, and a cancelled dictation can be restored for eight seconds. One of 15 seconds or more then stays in History, ready to retry.
 - **Readable codebase.** A pure-Swift core and engine with 253 tests, native SwiftUI and AppKit, a snapshot renderer for every screen, and scripted UI checks.
 
@@ -138,8 +138,8 @@ Bundled weights survive later rebuilds. `VERB_BUILD_DIR` moves the build cache.
 - **Snippets**: a short phrase expands to a whole text, optionally Markdown pasted as rich text. Variables include `{date}`, `{time}`, `{weekday}`, `{clipboard}` and `{cursor}`, or `{data}`, `{ora}`, `{giorno}`, `{appunti}` and `{cursore}` in Italian.
 
 **Editing**
-- **Voice edit.** Select text, hold **⌃⌥** and say “make it shorter” or “traduci in inglese”. It works in editors that hide their selection from Accessibility.
-- **Ask.** Hold **⌥⌘** and ask a question: the box opens as you speak, and the answer comes word by word. Return inserts it where you were or copies it, Escape closes it; while the box is open, holding ⌥⌘ again asks a question that follows on from the ones before. With nothing selected, ⌃⌥ takes a request too. “Rispondi che giovedì alle quattro va bene” writes the reply where the cursor is, in that place's style, and a question is answered in the same box. With a writing model on this Mac, the request also reads the text near the cursor and in the window, so a reply knows what it answers; a server never gets it. Answers go to History.
+- **Voice edit.** Select text, hold **⌃⌥** and say “make it shorter” or “traduci in inglese”. It works in editors that hide their selection from Accessibility. With nothing selected, the overlay says to select some text first.
+- **Ask.** Hold **⌥⌘** and ask a question: the box opens as you speak, and the answer comes word by word. Return inserts it where you were or copies it, Escape closes it; while the box is open, holding ⌥⌘ again asks a question that follows on from the ones before. ⌥⌘ takes every request: “Rispondi che giovedì alle quattro va bene” writes the reply where the cursor is, in that place's style, and a question is answered in the same box. With a writing model on this Mac, the request also reads the text near the cursor and in the window, so a reply knows what it answers; a server never gets it. Answers go to History.
 - **Actions by voice**, done on the Mac without a model: “apri Slack”, “vai su repubblica.it”, “cerca il file preventivo Rossi” (Spotlight, the files in the box), “cerca su Google…”, “nuova nota”, “registra la riunione”, “termina la riunione”. Nothing runs scripts or touches other apps' data.
 - **Transforms** are saved prompts on **⌃⌥1–9**, with any number of extra ones in the menu bar. A voice edit or a transform takes up to 3,000 words with the writing model on this Mac and 12,000 with a server or a subscription, and the model gets room for an answer as long as the text.
 
@@ -199,7 +199,7 @@ Start reading here:
 | `Sources/VerbCore/TextRules.swift` | Fillers, repeats, dictionary corrections, snippet protection. |
 | `Sources/VerbCore/FieldText.swift` | Fitting to the field, and the correction learner. |
 | `Sources/VerbCore/VoiceCommands.swift` | Wake and stop phrases, matched against the spellings the engine actually writes. |
-| `Sources/Verb/AskFlow.swift` | Requests made with nothing selected: the actions Verb does itself, and the answers and drafts from the writing model. |
+| `Sources/Verb/AskFlow.swift` | Requests made with the ⌥⌘ keys: the actions Verb does itself, and the answers and drafts from the writing model. |
 | `Sources/VerbEngine/HarnessClient.swift` | Claude Code, Codex, Cursor, Gemini and Copilot adapters. |
 | `Sources/Verb/Theme.swift` | The UI components. Every value comes from the generated `DesignTokens.swift`. |
 
@@ -366,8 +366,8 @@ Everything lives in `~/Library/Application Support/Verb/`. The folder, and every
 |---|---|
 | Dictate | hold **fn** |
 | Go hands-free | **Space** while holding fn, then **Space** to finish and **Escape** to cancel |
-| Edit the selection by voice, or ask with nothing selected | hold **⌃⌥**, then speak |
-| Ask a question, answered in the overlay's box | hold **⌥⌘**, then speak |
+| Edit the selection by voice | select text, hold **⌃⌥**, then speak |
+| Ask, or have something done or written | hold **⌥⌘**, then speak |
 | Run a transform on the selection | **⌃⌥1** … **⌃⌥9** |
 | Paste the last dictation | **⌃⌘V** |
 | Copy the last dictation | **⌃⌘C** |

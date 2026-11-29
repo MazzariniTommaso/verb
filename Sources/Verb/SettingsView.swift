@@ -269,7 +269,7 @@ struct SettingsView: View {
                 VerbEditor(text: $model.settings.personalInstructions, minHeight: 72, label: t("About you", "Su di te"))
             }
             .padding(.vertical, Space.md)
-            .help(t("Say “remember that…” with the command keys and nothing selected to add a line here.", "Di’ “ricorda che…” con i tasti di comando e nulla selezionato per aggiungere una riga qui."))
+            .help(t("Say “remember that…” with the request keys to add a line here.", "Di’ “ricorda che…” con i tasti delle richieste per aggiungere una riga qui."))
             Hairline()
             SettingRow(title: t("Default style", "Stile predefinito"), detail: model.settings.style.detail(t)) {
                 VerbPicker(title: t("Default style", "Stile predefinito"), selection: $model.settings.style, options: WritingStyle.standard.map { ($0, $0.title(t)) })
@@ -380,7 +380,7 @@ struct SettingsView: View {
                       isOn: $model.settings.formatForApp)
             Hairline()
             SwitchRow(title: t("Requests read the screen", "Le richieste leggono lo schermo"),
-                      detail: t("Asking with nothing selected, a writing model on this Mac reads the window’s text.", "Chiedendo senza selezione, un modello di scrittura su questo Mac legge il testo della finestra."),
+                      detail: t("With a request, a writing model on this Mac reads the window’s text.", "Con una richiesta, un modello di scrittura su questo Mac legge il testo della finestra."),
                       isOn: $model.settings.askReadsScreen)
                 .help(t("What you are replying to, the names, the tone. Nothing is kept, and a server never gets it.", "A cosa rispondi, i nomi, il tono. Non si conserva nulla e un server non lo riceve mai."))
             Hairline()

@@ -255,10 +255,8 @@ struct SheetWriting: Equatable {
     @Published var suggestions: [VocabularySuggestion] = []
     /// Watches the field after a paste for the words you retype.
     var learner: Task<Void, Never>?
-    /// The answer to a request made with the command keys, or what an action found, in a card over the overlay.
+    /// The answer to a request, or what an action found, in the box over the overlay.
     @Published var answer: AnswerCard?
-    /// The session began with the ask keys: what is said is a question, answered in the box.
-    @Published var askingOnly = false
     /// The questions and answers while the box stays open, so the next question follows on.
     var conversation: [Assistant.Turn] = []
     /// An app for calls started using the microphone: the overlay offers to record it.
@@ -911,31 +909,24 @@ struct SheetWriting: Equatable {
         // The overlay stands on the screen of the window being written in, whatever comes of this press.
         overlayWindow = target?.windowFrame
         if target?.secure == true { hint("Dictation is disabled in this sensitive field."); return }
-        // With nothing selected, or nowhere to edit, the command keys take a request instead.
-        let requested = mode
-        var mode = mode
-        if mode == .command, let target, target.selection.isEmpty, let range = target.range, range.length == 0 { mode = .ask }
-        if mode == .command, target == nil || target?.verdict == InsertionPolicy.Verdict.none, ownEditor == nil { mode = .ask }
         if mode == .command {
+            // The edit keys only edit: with nothing selected, or nowhere to edit, they say so before the microphone opens.
             // Editors such as VS Code and Sublime Text don't show their selection to Accessibility:
             // it is then read by copying it, once the keys are up (see run).
+            let selection = KeyRole.selection(text: target?.selection ?? "", cursorOnly: target?.range.map { $0.length == 0 } ?? false,
+                                              canEdit: target != nil && target?.verdict != InsertionPolicy.Verdict.none || ownEditor != nil)
+            guard KeyRole.action(for: mode, selection: selection) == .edit else { hint("Select some text first."); return }
             let most = RewriteBudget.maxWords(settings.cleanupProvider)
             if let text = target?.selection, text.split(whereSeparator: \.isWhitespace).count > most { hint("Select at most \(most) words for a voice edit."); return }
             guard settings.cleanupProvider != .off else { hint("Choose a writing model in Models first."); notify("Enable a writing model in Models to use voice editing."); return }
             guard writerReady else { hint("The writing model isn’t ready. Set it up in Models."); return }
-            // A field that shows its text and a cursor with nothing selected has nothing to edit. Apps
-            // that hide their selection show neither, and are asked by copying once you have spoken.
-            if let target, target.selection.isEmpty, let range = target.range, range.length == 0, let element = target.element,
-               (TextTarget.attribute(element, kAXNumberOfCharactersAttribute) as? Int ?? 0) > 0 { hint("Select some text first."); return }
         }
         idleUnload?.cancel(); idleUnload = nil
         learner?.cancel(); learner = nil; pendingSuggestion = nil
-        // The ask keys with the box still open: the new question follows on from the last ones.
+        // The request keys with the box still open: the new question follows on from the last ones.
         let followUp = mode == .ask && answer != nil
         if answer != nil, !followUp { answer = nil; answerTarget = nil; answerArmed = false; conversation = [] }
-        // Only the ask keys themselves take questions alone; the edit keys turned into a request still act and write.
-        askingOnly = requested == .ask
-        heldKeys = requested == .dictation ? settings.keyOptions.dictation : requested == .command ? settings.keyOptions.voiceEdit : settings.keyOptions.ask
+        heldKeys = mode == .dictation ? settings.keyOptions.dictation : mode == .command ? settings.keyOptions.voiceEdit : settings.keyOptions.ask
         meetingOffer = nil
         sessionSite = mode == .command ? nil : SiteReader.site(of: target)
         if case .recording(let started) = meeting { dictationInMeeting = Date().timeIntervalSince(started) }
@@ -1283,8 +1274,8 @@ struct SheetWriting: Equatable {
                     setPhase(.polishing)
                     var selection = selectedText ?? ""
                     if selection.isEmpty, let target { selection = try await inserter.copySelection(for: target) ?? ""; copiedSelection = selection }
-                    // Nothing selected after all: a request.
-                    if selection.isEmpty { try await ask(corrected, record: &record, target: target, settings: snapshot, library: words, started: started); return }
+                    // Nothing selected after all, in an app that hides its selection: the recording is dropped.
+                    if selection.isEmpty { try discard(record); status = "Select some text first."; outcome = .hint; return }
                     let most = RewriteBudget.maxWords(snapshot.cleanupProvider)
                     guard selection.split(whereSeparator: \.isWhitespace).count <= most else { try discard(record); status = "Select at most \(most) words for a voice edit."; outcome = .hint; return }
                     if snapshot.cleanupProvider == .local { try await writer.start() }

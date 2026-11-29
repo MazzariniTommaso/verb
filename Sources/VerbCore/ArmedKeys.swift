@@ -17,9 +17,8 @@ public struct ArmedKeys: Sendable, Equatable {
 /// How long after the keys of a voice edit, a request or a dictation went down another key
 /// still shows they were for a shortcut.
 public enum UnspokenHold {
-    /// By the keys held, not by what they turned into: ⌃⌥ with nothing selected becomes a
-    /// request, and is as slow to press as ever. Several modifiers are often the start of
-    /// another shortcut and take longer to be sure of; fn alone, or a key, is quick.
+    /// By the keys held. Several modifiers are often the start of another shortcut and take
+    /// longer to be sure of; fn alone, or a key, is quick.
     public static func window(for binding: KeyBinding?) -> Double {
         guard let binding, binding.isModifierOnly, binding.modifiers.count >= 2 else { return 1.5 }
         return 3

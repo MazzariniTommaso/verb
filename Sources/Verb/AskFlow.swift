@@ -2,22 +2,21 @@ import AppKit
 import VerbCore
 import VerbEngine
 
-// The command keys with nothing selected: a request. A few are actions Verb does on this Mac
-// without a model (open an app or a site, find files, search the web, add a word to the
-// dictionary, remember something, take a note, record a meeting); the rest go to the writing
-// model, which writes the text asked for where the cursor is, or answers in a card.
+// The request keys: every request. A few are actions Verb does on this Mac without a model (open
+// an app or a site, find files, search the web, add a word to the dictionary, remember something,
+// take a note, record a meeting); the rest go to the writing model, which writes the text asked
+// for where the cursor is, or answers in the box.
 
 extension AppModel {
     func ask(_ request: String, record: inout DictationRecord, target: TextTarget?, settings snapshot: Settings, library words: Library, started: Date) async throws {
-        record.mode = .ask; record.rawText = request
+        record.rawText = request
         rewrite = .ask
         func done(_ text: String, delivery: String, outcome result: Outcome, status message: String) throws {
             record.text = text; record.status = .completed; record.delivery = delivery; record.processingSeconds = Date().timeIntervalSince(started)
             status = message; outcome = result
             try keepAsk(&record, settings: snapshot)
         }
-        // The ask keys take questions only: no action, nothing written into the field.
-        switch askingOnly ? AskIntent.ask(request) : Assistant.intent(of: request) {
+        switch Assistant.intent(of: request) {
         case .addWord(let word):
             var updated = library
             let added = LibraryTransfer.merge([VocabularyEntry(word: word)], into: &updated.vocabulary, snippets: updated.snippets).added
@@ -84,7 +83,7 @@ extension AppModel {
         guard snapshot.cleanupProvider != .off else { record.status = .failed; try? discard(record); status = "Choose a writing model in Models to ask Verb."; outcome = .hint; return }
         let site = sessionSite
         let field = target.map { $0.verdict != .none && !$0.secure } ?? false
-        let draft = !askingOnly && Assistant.isDraft(request) && field && snapshot.autoInsert
+        let draft = Assistant.isDraft(request) && field && snapshot.autoInsert
         // What is on screen stays on this Mac: only a model on this Mac reads it.
         let local = snapshot.writingStaysOnMac
         let near = local ? target.flatMap { FieldContext.nearbyText($0) } : nil
@@ -93,7 +92,7 @@ extension AppModel {
         let style = choice.style == .custom ? snapshot.stylePrompt(for: record.bundleID, site: site) : choice.style == .verbatim ? nil : choice.style.detail
         let place = target.map { site?.name ?? $0.appName }
         // A question asked with the box still open follows on from the ones before it.
-        let earlier = askingOnly ? conversation : []
+        let earlier = conversation
         let system = Assistant.systemPrompt(personal: snapshot.personalInstructions, place: draft ? place : nil, style: draft ? style : nil, hasContext: near != nil || screen != nil, conversation: !earlier.isEmpty)
         let user = Assistant.userMessage(request: request, near: near, screen: screen, earlier: earlier)
         setPhase(.polishing)
@@ -120,7 +119,7 @@ extension AppModel {
         })
         try Task.checkCancellation()
         if answer?.id == card { answer?.text = text; answer?.streaming = false; answerArmed = cardKeys.mayArm }
-        if askingOnly { conversation.append(Assistant.Turn(question: request, answer: text)) }
+        conversation.append(Assistant.Turn(question: request, answer: text))
         latestText = text; latestOriginal = request
         record.text = text; record.status = .completed; record.delivery = "Answered"; record.processingSeconds = Date().timeIntervalSince(started)
         status = "Answered"; outcome = .delivered
@@ -175,7 +174,7 @@ extension AppModel {
         copy(card.files.isEmpty ? RichText.plain(fromMarkdown: card.text) : card.files.map(\.path).joined(separator: "\n"))
         closeAnswer()
     }
-    func closeAnswer() { answer = nil; answerTarget = nil; answerArmed = false; conversation = []; askingOnly = false; flashOutcome?() }
+    func closeAnswer() { answer = nil; answerTarget = nil; answerArmed = false; conversation = []; flashOutcome?() }
 
     // MARK: Calls
 

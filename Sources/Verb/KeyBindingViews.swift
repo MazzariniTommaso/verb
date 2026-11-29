@@ -5,8 +5,8 @@ extension KeyTarget {
     func title(_ t: Lang, transforms: [Transform]) -> String {
         switch self {
         case .dictation: return t("Dictation", "Dettatura")
-        case .voiceEdit: return t("Edit or ask", "Modifica o chiedi")
-        case .ask: return t("Ask a question", "Fai una domanda")
+        case .voiceEdit: return t("Edit the selection", "Modifica la selezione")
+        case .ask: return t("Ask or do", "Chiedi o fai")
         case .copyLast: return t("Copy the last dictation", "Copia l’ultima dettatura")
         case .pasteLast: return t("Paste the last dictation", "Incolla l’ultima dettatura")
         case .notepad: return t("Notepad", "Blocco note")
@@ -17,8 +17,8 @@ extension KeyTarget {
     func detail(_ t: Lang) -> String {
         switch self {
         case .dictation: return t("Hold and speak, let go to write.", "Tieni premuto e parla, rilascia per scrivere.")
-        case .voiceEdit: return t("With text selected, say how to change it. With nothing selected, ask or say what to write.", "Con un testo selezionato, di’ come cambiarlo. Senza selezione, chiedi o di’ cosa scrivere.")
-        case .ask: return t("Hold and ask: the answer comes in the overlay, and the next question follows on.", "Tieni premuto e chiedi: la risposta arriva nella capsula, e la domanda dopo prosegue.")
+        case .voiceEdit: return t("Select some text, hold and say how to change it. With nothing selected, Verb asks you to select first.", "Seleziona un testo, tieni premuto e di’ come cambiarlo. Senza selezione, Verb chiede di selezionare prima.")
+        case .ask: return t("Hold and ask, or say what to do or write: answers come in the overlay, drafts are written where the cursor is.", "Tieni premuto e chiedi, o di’ cosa fare o scrivere: le risposte arrivano nella capsula, le bozze dove c’è il cursore.")
         case .copyLast: return t("Puts it on the clipboard.", "La mette negli appunti.")
         case .notepad: return t("Opens and closes the notepad over any app.", "Apre e chiude il blocco note sopra ogni app.")
         case .pasteLast: return t("Where the cursor is, even after a dictation with no field.", "Dove c’è il cursore, anche dopo una dettatura senza campo.")

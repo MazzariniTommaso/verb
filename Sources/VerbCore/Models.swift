@@ -142,7 +142,7 @@ public enum Retention: Int, Codable, CaseIterable, Identifiable, Sendable {
     public var id: Int { rawValue }
     public var title: String { switch self { case .none: return "Don't keep history"; case .day: return "24 hours"; case .week: return "7 days"; case .month: return "30 days"; case .forever: return "Until I delete it" } }
 }
-/// `command` edits the selection; `ask` is a request made with nothing selected.
+/// `command` edits the selection; `ask` takes a request.
 public enum CaptureMode: String, Codable, Sendable { case dictation, command, ask }
 public enum SessionStatus: String, Codable, Sendable { case recorded, processing, completed, failed, cancelled }
 
@@ -569,7 +569,7 @@ public struct Settings: Codable, Equatable, Sendable {
         get { meetingKinds ?? [] }
         set { meetingKinds = newValue.isEmpty ? nil : newValue }
     }
-    /// A request with the command keys reads the text on screen, for a writing model on this Mac.
+    /// A request reads the text on screen, for a writing model on this Mac.
     public var askScreen: Bool?
     public var askReadsScreen: Bool {
         get { askScreen ?? true }

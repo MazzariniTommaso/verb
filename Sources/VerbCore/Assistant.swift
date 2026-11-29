@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a request said with the command keys, with nothing selected, asks Verb to do.
+/// What a request said with the request keys asks Verb to do.
 public enum AskIntent: Equatable, Sendable {
     /// Add a word to the dictionary: "aggiungi al dizionario Composio", "always spell Composio".
     case addWord(String)
@@ -16,8 +16,7 @@ public enum AskIntent: Equatable, Sendable {
     case ask(String)
 }
 
-/// The assistant behind the command keys: with text selected they edit it, with nothing
-/// selected they take a request. A few requests are actions Verb does itself, on this Mac,
+/// The assistant behind the request keys. A few requests are actions Verb does itself, on this Mac,
 /// without a model; the rest go to the writing model.
 public enum Assistant {
     /// The request, read for an action. Patterns cover Italian and English; anything they don't

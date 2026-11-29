@@ -4,8 +4,8 @@ import CoreAudio
 import VerbCore
 import VerbEngine
 
-/// The answer to a request made with the command keys, or what an action found, shown in a card
-/// over the overlay until it is closed, used, or a new dictation begins.
+/// The answer to a request, or what an action found, shown in the box over the overlay until it
+/// is closed, used, or a new dictation begins.
 struct AnswerCard: Equatable, Identifiable {
     let id = UUID()
     /// What was asked, as heard.

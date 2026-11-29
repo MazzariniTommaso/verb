@@ -275,16 +275,16 @@ import VerbEngine
             OverlayState(name: "message-word-offer", size: OverlayState.message, apply: { idle(); model.pendingSuggestion = VocabularySuggestion(word: "Tommaso", heardAs: "Tomaso") }),
             OverlayState(name: "message-select-text", size: OverlayState.message, apply: { idle(); model.outcome = .hint; model.status = "Select some text first." }),
             // Opened: the box of a request.
-            OverlayState(name: "answer-listening", size: OverlayState.box, apply: { speaking(); model.askingOnly = true; model.liveText = t("How far is the Moon", "Quanto dista la Luna"); model.liveTentative = t("from the Earth", "dalla Terra") }),
-            OverlayState(name: "answer-thinking", size: OverlayState.box, apply: { model.phase = .polishing; model.askingOnly = true; model.answer = AnswerCard(request: question, streaming: true) }),
-            OverlayState(name: "answer", size: OverlayState.box, apply: { idle(); model.outcome = .delivered; model.askingOnly = true; model.answer = AnswerCard(request: question, text: answer, canInsert: true); model.answerArmed = true }),
+            OverlayState(name: "answer-listening", size: OverlayState.box, apply: { speaking(); model.previewMode = .ask; model.liveText = t("How far is the Moon", "Quanto dista la Luna"); model.liveTentative = t("from the Earth", "dalla Terra") }),
+            OverlayState(name: "answer-thinking", size: OverlayState.box, apply: { model.phase = .polishing; model.previewMode = .ask; model.answer = AnswerCard(request: question, streaming: true) }),
+            OverlayState(name: "answer", size: OverlayState.box, apply: { idle(); model.outcome = .delivered; model.answer = AnswerCard(request: question, text: answer, canInsert: true); model.answerArmed = true }),
             OverlayState(name: "answer-files", size: OverlayState.box, apply: {
                 idle(); model.outcome = .delivered
                 model.answer = AnswerCard(request: t("Find the file budget 2026", "Cerca il file budget 2026"),
                                           files: ["~/Documents/Budget 2026.xlsx", "~/Documents/Clients/Budget 2026 - draft.docx", "~/Desktop/budget-2026-notes.md"].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) })
             }),
             OverlayState(name: "answer-follow-up", size: OverlayState.box, apply: {
-                idle(); model.outcome = .delivered; model.askingOnly = true
+                idle(); model.outcome = .delivered
                 let next = t("And the Sun?", "E il Sole?"), sun = t("On average about **149.6 million km**: the astronomical unit. It is a little closer in January, a little farther in July.",
                                                                        "In media circa **149,6 milioni di km**: è l’unità astronomica. A gennaio è un po’ più vicino, a luglio un po’ più lontano.")
                 model.conversation = [Assistant.Turn(question: question, answer: answer), Assistant.Turn(question: next, answer: sun)]
@@ -297,7 +297,7 @@ import VerbEngine
         model.phase = .idle; model.outcome = .none; model.status = "Ready when you are"
         model.liveText = ""; model.liveTentative = ""; model.silenceLeft = nil; model.previewMode = nil
         model.restorable = nil; model.keptRecording = false; model.failedID = nil; model.blockedPressed = nil
-        model.askingOnly = false; model.answer = nil; model.answerArmed = false; model.conversation = []
+        model.answer = nil; model.answerArmed = false; model.conversation = []
         model.pendingSuggestion = nil; model.behindPreview = false; model.meeting = .idle; model.messageSaid = false
     }
 

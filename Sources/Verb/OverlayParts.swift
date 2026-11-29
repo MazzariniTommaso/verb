@@ -14,12 +14,12 @@ extension AppModel {
         case .authorizing, .recording: facts.activity = .recording
         default: facts.activity = .working
         }
-        facts.mode = activeMode == .command ? .edit : askingOnly || activeMode == .ask ? .request : .dictation
+        facts.mode = activeMode == .command ? .edit : activeMode == .ask ? .request : .dictation
         let words = livePreview
         facts.words = settings.livePreview && phase == .recording && !(words.settled.isEmpty && words.tentative.isEmpty)
         facts.silenceLeft = phase == .recording ? silenceLeft : nil
         facts.writingBehind = writingBehind
-        facts.answer = answer != nil || ((askingOnly || activeMode == .ask) && phase != .idle)
+        facts.answer = answer != nil || (activeMode == .ask && phase != .idle)
         facts.meeting = meetingFact
         facts.message = messageFact
         return facts
