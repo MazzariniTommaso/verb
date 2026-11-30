@@ -1,0 +1,62 @@
+import AppKit
+import ApplicationServices
+import VerbCore
+
+/// A paste Verb made, to find again: what went in, when, and the field it went to.
+struct PastedText {
+    let text: String
+    let at: Date
+    let target: TextTarget
+}
+
+// The last paste, found again in its field: the edit keys take it as the selection when nothing is
+// selected, and the undo keys take it out. Both ask `LastPaste` first, and nothing is touched unless
+// the field in front still holds exactly that text right before the cursor.
+
+extension AppModel {
+    /// Remembers a paste that went in. Text that was only kept, or went nowhere, is not remembered.
+    func notePaste(_ text: String, delivery: String, target: TextTarget?) {
+        guard delivery.hasPrefix("Paste sent"), let target, target.element != nil, !target.secure else { return }
+        lastPaste = PastedText(text: text, at: Date(), target: target)
+    }
+
+    /// Whether the last paste is still right before the cursor of the field `now`, within `window`.
+    func lastPasteVerdict(of now: TextTarget?, window: TimeInterval) -> LastPaste.Verdict {
+        guard let paste = lastPaste else { return .expired }
+        func sameField() -> Bool {
+            guard let now, now.pid == paste.target.pid, let then = paste.target.element, let element = now.element else { return false }
+            let terminal = CodeBundles.terminals.contains(paste.target.bundleID)
+            return FieldIdentity.same(element: CFEqual(then, element), title: paste.target.title, titleNow: terminal ? nil : TextTarget.windowTitle(element, pid: now.pid), before: nil, beforeNow: nil, terminal: terminal)
+        }
+        func before() -> String? {
+            guard let element = now?.element, let cursor = now?.range, cursor.length == 0 else { return nil }
+            let length = LastPaste.length(of: paste.text)
+            guard cursor.location >= length else { return nil }
+            AXUIElementSetMessagingTimeout(element, 0.5)
+            return FieldContext.text(element, CFRange(location: cursor.location - length, length: length))
+        }
+        return LastPaste.verdict(pasted: paste.text, age: Date().timeIntervalSince(paste.at), window: window, sameField: sameField(), before: before())
+    }
+
+    /// The edit keys with nothing selected: the dictation just made, if it is still right before the
+    /// cursor, is selected so the edit goes on as with any selection. Nil leaves everything as it was,
+    /// and the keys ask for a selection. Not done when the edit couldn't start anyway, so the text is
+    /// never left selected for nothing.
+    func selectingLastPaste(_ seen: TextTarget?) -> TextTarget? {
+        guard let seen, let paste = lastPaste, ownEditor == nil, seen.pid != ProcessInfo.processInfo.processIdentifier, !seen.secure,
+              settings.cleanupProvider != .off, writerReady, let element = seen.element, let cursor = seen.range,
+              KeyRole.action(for: .command, selection: selectionKind(of: seen), lastPaste: lastPasteVerdict(of: seen, window: LastPaste.editWindow)) == .editLastDictation else { return nil }
+        let length = LastPaste.length(of: paste.text)
+        guard setRange(CFRange(location: cursor.location - length, length: length), of: element) else { return nil }
+        // An app that took the range but shows another text there: the cursor goes back where it was.
+        if let again = TextTarget.capture(includeSelection: true, details: false), again.selection == paste.text { return again }
+        _ = setRange(cursor, of: element)
+        return nil
+    }
+
+    private func setRange(_ range: CFRange, of element: AXUIElement) -> Bool {
+        var range = range
+        guard let value = AXValueCreate(.cfRange, &range) else { return false }
+        return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
+    }
+}

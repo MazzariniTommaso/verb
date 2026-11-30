@@ -262,6 +262,8 @@ struct SheetWriting: Equatable {
     /// What a request goes on from: the last answers, kept for ten minutes after the box closes. In memory only.
     var memory = Assistant.Memory()
     var memoryTask: Task<Void, Never>?
+    /// The text Verb last pasted into a field and where, to edit it with the edit keys or take it back. In memory only.
+    var lastPaste: PastedText?
     /// An app for calls started using the microphone: a notification offers to record it.
     var meetingOffer: String?
     /// The call being recorded seems over: a notification asks whether to stop.
@@ -909,7 +911,9 @@ struct SheetWriting: Equatable {
         }
         StartLog.down(mode)
         // Only what starting needs; the title and the text before the cursor are read once the microphone runs.
-        let target = TextTarget.capture(includeSelection: mode != .dictation, details: false)
+        let seen = TextTarget.capture(includeSelection: mode != .dictation, details: false)
+        // The edit keys with nothing selected take the dictation just made, if it is still right before the cursor.
+        let target = mode == .command ? (selectingLastPaste(seen) ?? seen) : seen
         let verdict = target.map { "\($0.verdict)" } ?? "none", role = target?.role ?? "none", app = target?.bundleID ?? "none"
         StartLog.mark("capture", "app \(app), role \(role), verdict \(verdict), unanswered \(target?.unanswered ?? false)")
         // The overlay stands on the screen of the window being written in, whatever comes of this press.
@@ -1413,7 +1417,7 @@ struct SheetWriting: Equatable {
                     }
                 }
                 RunLog.mark(id, record.delivery.hasPrefix("Paste sent") ? "paste sent" : "kept, not pasted")
-                if record.delivery.hasPrefix("Paste sent") { pastes += 1 }
+                if record.delivery.hasPrefix("Paste sent") { pastes += 1; if cursorBack == 0 { notePaste(text, delivery: record.delivery, target: target) } }
                 if cursorBack > 0, record.delivery.hasPrefix("Paste sent"), let target { inserter.moveCursorBack(cursorBack, in: target) }
                 if record.delivery.hasPrefix("Paste sent"), let target { hotkeys.typing.wrote(cursorBack > 0 ? String(text.dropLast(cursorBack)) : text, in: target.pid) }
                 // The words you retype in the next moments can teach the dictionary.
@@ -1578,7 +1582,7 @@ struct SheetWriting: Equatable {
         setPhase(.inserting)
         activeTask = Task {
             defer { reset() }
-            do { status = try await inserter.insert(text, target: target, late: { self.pasteTakenLate(nil, app: target?.appName ?? "") }); outcome = Outcome.of(delivery: status) }
+            do { status = try await inserter.insert(text, target: target, late: { self.pasteTakenLate(nil, app: target?.appName ?? "") }); outcome = Outcome.of(delivery: status); notePaste(text, delivery: status, target: target) }
             catch { if !Task.isCancelled { notify(error.localizedDescription); status = "Couldn't paste"; outcome = .failed } }
         }
     }

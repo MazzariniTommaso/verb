@@ -1,8 +1,9 @@
 import Foundation
 
 /// What each key does with what is selected where it went down. fn dictates; ⌃⌥ only edits a
-/// selection and asks for one when there is none; ⌥⌘ takes every request: Mac actions, drafts
-/// written at the cursor and answers in the box.
+/// selection, or the dictation just made when it is still right before the cursor, and asks for
+/// a selection otherwise; ⌥⌘ takes every request: Mac actions, drafts written at the cursor and
+/// answers in the box, about the selection if there is one.
 public enum KeyRole {
     /// What is selected in the field the keys went down in.
     public enum Selection: Equatable, Sendable {
@@ -13,13 +14,18 @@ public enum KeyRole {
         /// An app that doesn't show its selection: it is read by copying, once you have spoken.
         case unknown
     }
-    public enum Action: Equatable, Sendable { case dictate, edit, request, selectFirst }
+    /// `editLastDictation`: nothing is selected, but the last dictation is still where it went:
+    /// it is selected first, then edited.
+    public enum Action: Equatable, Sendable { case dictate, edit, editLastDictation, request, selectFirst }
 
-    public static func action(for key: CaptureMode, selection: Selection) -> Action {
+    /// `lastPaste` is whether the last paste is still right before the cursor (see `LastPaste`).
+    public static func action(for key: CaptureMode, selection: Selection, lastPaste: LastPaste.Verdict? = nil) -> Action {
         switch key {
         case .dictation: return .dictate
         case .ask: return .request
-        case .command: return selection == .none ? .selectFirst : .edit
+        case .command:
+            guard selection == .none else { return .edit }
+            return lastPaste == .ready ? .editLastDictation : .selectFirst
         }
     }
 

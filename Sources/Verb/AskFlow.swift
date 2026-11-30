@@ -129,6 +129,7 @@ extension AppModel {
             latestText = paste.text; latestOriginal = request
             setPhase(.inserting)
             record.delivery = try await inserter.insert(paste.text, html: paste.html, target: target, late: { [weak self] in self?.status = "Paste sent to \(target.appName)" })
+            notePaste(paste.text, delivery: record.delivery, target: target)
             record.text = paste.text; record.status = .completed; record.processingSeconds = Date().timeIntervalSince(started)
             status = record.delivery; outcome = Outcome.of(delivery: record.delivery)
             try keepAsk(&record, settings: snapshot)
@@ -191,7 +192,7 @@ extension AppModel {
         activeTask = Task { [weak self] in
             guard let self else { return }
             defer { self.setPhase(.idle) }
-            do { self.status = try await self.inserter.insert(paste.text, html: paste.html, target: target); self.outcome = Outcome.of(delivery: self.status) }
+            do { self.status = try await self.inserter.insert(paste.text, html: paste.html, target: target); self.outcome = Outcome.of(delivery: self.status); self.notePaste(paste.text, delivery: self.status, target: target) }
             catch { if !Task.isCancelled { self.notify(error.localizedDescription); self.status = "Couldn't paste"; self.outcome = .failed } }
         }
     }

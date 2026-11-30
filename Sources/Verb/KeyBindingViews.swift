@@ -17,7 +17,7 @@ extension KeyTarget {
     func detail(_ t: Lang) -> String {
         switch self {
         case .dictation: return t("Hold and speak, let go to write.", "Tieni premuto e parla, rilascia per scrivere.")
-        case .voiceEdit: return t("Select some text, hold and say how to change it. With nothing selected, Verb asks you to select first.", "Seleziona un testo, tieni premuto e di’ come cambiarlo. Senza selezione, Verb chiede di selezionare prima.")
+        case .voiceEdit: return t("Select some text, hold and say how to change it. With nothing selected, it edits the dictation you just made, if it is still there.", "Seleziona un testo, tieni premuto e di’ come cambiarlo. Senza selezione, modifica la dettatura appena fatta, se è ancora lì.")
         case .ask: return t("Hold and ask, or say what to do or write: answers come in the overlay, drafts are written where the cursor is.", "Tieni premuto e chiedi, o di’ cosa fare o scrivere: le risposte arrivano nella capsula, le bozze dove c’è il cursore.")
         case .copyLast: return t("Puts it on the clipboard.", "La mette negli appunti.")
         case .notepad: return t("Opens and closes the notepad over any app.", "Apre e chiude il blocco note sopra ogni app.")
