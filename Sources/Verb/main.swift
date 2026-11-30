@@ -10,6 +10,7 @@ import VerbCore
     private var meetingWatch: AnyCancellable?
     var overlay: OverlayPanel?
     let hover = OverlayHover()
+    let room = OverlayRoom()
     var menuBar: MenuBarController?
     var notesWindow: NSWindow?
     private let notesDelegate = NotesWindowDelegate()
@@ -115,7 +116,7 @@ import VerbCore
         let panel = OverlayPanel(contentRect: NSRect(x: 0, y: 0, width: Sizing.overlayWidth, height: Sizing.overlayHeight), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true; panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; panel.isMovableByWindowBackground = true
-        let host = OverlayHostingView(rootView: OverlayRoot(meter: model.meter) { [weak self] size in DispatchQueue.main.async { self?.fitOverlay(to: size) } }
+        let host = OverlayHostingView(rootView: OverlayRoot(meter: model.meter, room: room) { [weak self] size in DispatchQueue.main.async { self?.fitOverlay(to: size) } }
             .environmentObject(model).environmentObject(hover))
         host.hover = hover
         // The panel is sized and placed only by fitOverlay: left to AppKit it grows from its top edge, off the screen.
@@ -259,6 +260,7 @@ import VerbCore
         guard let overlay else { return }
         if sessionScreen == nil || !NSScreen.screens.contains(where: { $0 === sessionScreen }) {
             sessionScreen = chooseScreen()
+            if let screen = sessionScreen { room.visible = screen.visibleFrame.size }
             placeOverlay(on: sessionScreen)
             hover.inside = overlay.frame.contains(NSEvent.mouseLocation)
         }
@@ -291,13 +293,14 @@ import VerbCore
     }
     /// The panel's frame for a size: centred above the Dock, always inside the screen (see OverlayScreen.frame).
     private func position(_ overlay: NSPanel, on screen: NSScreen, size: CGSize) {
-        overlay.setFrame(OverlayScreen.frame(size: size, visible: screen.visibleFrame), display: true)
+        overlay.setFrame(OverlayScreen.frame(size: size, visible: screen.visibleFrame, gap: OverlayScreen.gap(visible: screen.visibleFrame, screen: screen.frame)), display: true)
         overlay.invalidateShadow()
     }
     /// A display came or went: the overlay goes where it now belongs.
     func placeOverlayAgain() {
         guard let session = sessionScreen else { return }
         sessionScreen = NSScreen.screens.contains { $0 === session } ? session : chooseScreen()
+        if let screen = sessionScreen { room.visible = screen.visibleFrame.size }
         placeOverlay(on: sessionScreen)
     }
 
@@ -332,12 +335,29 @@ import VerbCore
     }
 
     /// Fits the panel around the overlay as its size changes, and puts it back where it belongs if it is anywhere else.
+    /// The panel is as large as the new shape at once, so the shape grows into room that is already
+    /// there. A smaller one waits until the old shape has finished leaving, which the panel's edge
+    /// would otherwise cut short.
     func fitOverlay(to reported: CGSize) {
         // Whole points, rounded up: a fraction rounded down would clip the last pixel of the overlay.
         let size = CGSize(width: reported.width.rounded(.up), height: reported.height.rounded(.up))
         if size.width >= 1, size.height >= 1 { overlaySize = size }
         guard let overlay, size.width >= 1, size.height >= 1, let screen = sessionScreen ?? overlay.screen else { return }
-        let target = OverlayScreen.frame(size: size, visible: screen.visibleFrame), frame = overlay.frame
+        shrinkTask?.cancel(); shrinkTask = nil
+        let current = overlay.frame.size, moving = overlay.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let held = CGSize(width: max(size.width, current.width), height: max(size.height, current.height))
+        guard moving, held != size else { fit(overlay, on: screen, to: size); return }
+        fit(overlay, on: screen, to: held)
+        shrinkTask = Task { [weak self, weak overlay] in
+            try? await Task.sleep(nanoseconds: UInt64((Motion.base + 0.05) * 1_000_000_000))
+            guard !Task.isCancelled, let self, let overlay else { return }
+            self.fit(overlay, on: screen, to: size)
+        }
+    }
+    private var shrinkTask: Task<Void, Never>?
+    private func fit(_ overlay: NSPanel, on screen: NSScreen, to size: CGSize) {
+        let visible = screen.visibleFrame
+        let target = OverlayScreen.frame(size: size, visible: visible, gap: OverlayScreen.gap(visible: visible, screen: screen.frame)), frame = overlay.frame
         guard abs(frame.minX - target.minX) > 0.5 || abs(frame.minY - target.minY) > 0.5 || abs(frame.width - target.width) > 0.5 || abs(frame.height - target.height) > 0.5 else { return }
         position(overlay, on: screen, size: size)
     }

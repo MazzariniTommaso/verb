@@ -263,11 +263,17 @@ struct OverlayControl: View {
     var size: CGFloat = 22
     let label: String
     let action: () -> Void
+    @Environment(\.overlayOuterRadius) private var outer
+    /// A circle in the closed capsule. In the open overlay, a rounded square that shares its
+    /// corner's centre: 8 pt of the row's padding and 4 of its own from the edge.
+    private var shape: AnyShape {
+        outer.map { AnyShape(RoundedRectangle(cornerRadius: Corner.inner(outer: $0, padding: 12), style: .continuous)) } ?? AnyShape(Circle())
+    }
     var body: some View {
         let ink = OverlayInk.standard
         Button(action: action) {
             ZStack {
-                Circle().fill(kind == .stop ? ink.primary.opacity(0.16) : ink.fill)
+                shape.fill(kind == .stop ? ink.primary.opacity(0.16) : ink.fill)
                 if kind == .stop { RoundedRectangle(cornerRadius: 2, style: .continuous).fill(ink.primary).frame(width: size * 0.36, height: size * 0.36) }
                 else { Image(systemName: "xmark").font(.system(size: size * 0.38, weight: .bold)).foregroundStyle(ink.secondary) }
             }

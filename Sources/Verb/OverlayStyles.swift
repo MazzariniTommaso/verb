@@ -27,6 +27,20 @@ final class OverlayHostingView<Content: View>: NSHostingView<Content> {
     override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); hover?.inside = false }
 }
 
+/// The room the overlay's screen leaves, which the opened shapes take their size from. It is set
+/// as the overlay appears on a screen. Until then, and in renders, it is a 13-inch MacBook's.
+@MainActor final class OverlayRoom: ObservableObject {
+    @Published var visible = CGSize(width: 1512, height: 890)
+}
+private struct OverlayRoomKey: EnvironmentKey { static let defaultValue = CGSize(width: 1512, height: 890) }
+/// The corner radius of the shape the overlay is open in, for what sits near its corners to
+/// follow (see `Corner.inner`). Nil on the closed capsule, whose controls are circles.
+private struct OverlayOuterRadiusKey: EnvironmentKey { static let defaultValue: CGFloat? = nil }
+extension EnvironmentValues {
+    var overlayRoom: CGSize { get { self[OverlayRoomKey.self] } set { self[OverlayRoomKey.self] = newValue } }
+    var overlayOuterRadius: CGFloat? { get { self[OverlayOuterRadiusKey.self] } set { self[OverlayOuterRadiusKey.self] = newValue } }
+}
+
 /// The overlay at its own size: the panel fits around it.
 struct OverlayView: View {
     @EnvironmentObject var model: AppModel
@@ -42,9 +56,11 @@ struct OverlayView: View {
 struct OverlayRoot: View {
     @EnvironmentObject var model: AppModel
     let meter: LevelMeter
+    @ObservedObject var room: OverlayRoom
     let resized: (CGSize) -> Void
     var body: some View {
         OverlayView(meter: meter)
+            .environment(\.overlayRoom, room.visible)
             .onGeometryChange(for: CGSize.self, of: \.size) { resized($0) }
             // It keeps its bottom edge while the panel catches up with its size, and grows upward.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -66,15 +82,32 @@ struct CapsuleOverlay: View {
     @EnvironmentObject var hover: OverlayHover
     let meter: LevelMeter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.overlayRoom) private var room
     var body: some View {
         let t = model.lang
         let scene = OverlayScene.of(model.overlayFacts())
+        let kind = Self.kind(of: scene)
+        // The layout changes at once, to the shape's final size, so the panel is already as large as
+        // it will be; the shape then grows out of the bottom, where the capsule was, in one movement.
         Group {
             if scene.isOpen { open(scene).accessibilityElement(children: .contain).accessibilityLabel("Verb") }
             else if !scene.isEmpty { closed(scene).compactAccessibility(model, t) }
             else { Color.clear.frame(width: 1, height: 1) }
         }
-        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: scene)
+        .id(kind)
+        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.92, anchor: .bottom)))
+        .animation(reduceMotion ? nil : .easeOut(duration: Motion.base), value: kind)
+    }
+
+    /// What is shown, as far as its shape goes: the capsule, or the line of words, the message or
+    /// the box it opens into. A change of shape is one movement; the rest changes in place.
+    private static func kind(of scene: OverlayScene) -> Int {
+        switch scene.body {
+        case .none: scene.isEmpty ? 0 : 1
+        case .words: 2
+        case .message: 3
+        case .answer: 4
+        }
     }
 
     private var recording: Bool { model.phase == .recording || model.phase == .authorizing }
@@ -101,6 +134,7 @@ struct CapsuleOverlay: View {
     /// message with no row of its own is one line: the sentence, its action, and a way to close.
     private func open(_ scene: OverlayScene) -> some View {
         let box = scene.body == .answer
+        let size = OverlayScreen.openSize(visible: room)
         return VStack(spacing: 0) {
             if scene.lead == nil {
                 HStack(spacing: Space.sm) {
@@ -127,7 +161,8 @@ struct CapsuleOverlay: View {
                 .frame(height: Self.height)
             }
         }
-        .frame(width: Sizing.overlayOpenWidth, height: box ? Sizing.overlayBoxHeight : nil)
+        .frame(width: size.width, height: box ? size.height : nil)
+        .environment(\.overlayOuterRadius, Radius.xl)
         .overlaySurface(RoundedRectangle(cornerRadius: Radius.xl, style: .continuous))
     }
 
