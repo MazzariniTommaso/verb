@@ -6,7 +6,7 @@ import CryptoKit
 import IOKit
 import os
 import Security
-import UserNotifications
+@preconcurrency import UserNotifications
 import VerbCore
 import VerbEngine
 
