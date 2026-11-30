@@ -312,7 +312,16 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXTextArea", hasTextRange: true, bundleID: "com.apple.mail", isVerb: true), .none, "Verb’s own window")
         XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXTextArea", hasTextRange: false, bundleID: "com.apple.TextEdit", isVerb: false), .textField)
         XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXGroup", hasTextRange: true, bundleID: "com.google.Chrome", isVerb: false), .textField, "An editable web area")
-        XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXWebArea", hasTextRange: false, bundleID: "notion.id", isVerb: false), .unknown)
+        // A place that takes no text, and nothing in it can be edited: the message, not a paste into the page.
+        XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXWebArea", hasTextRange: false, bundleID: "com.google.Chrome", isVerb: false, editable: false), .none, "A web page with nothing selected")
+        for role in ["AXList", "AXOutline", "AXTable", "AXScrollArea", "AXImage", "AXButton", "AXWindow", "AXApplication", "AXSplitGroup"] {
+            XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: role, hasTextRange: false, bundleID: "com.apple.Safari", isVerb: false, editable: false), .none, role)
+        }
+        XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXWebArea", hasTextRange: false, bundleID: "notion.id", isVerb: false, editable: true), .unknown, "An editable ancestor: paste")
+        XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXTextArea", hasTextRange: false, bundleID: "com.google.Chrome", isVerb: false, editable: false), .textField)
+        // Apps that expose little keep the paste.
+        XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: nil, hasTextRange: false, bundleID: "com.figma.Desktop", isVerb: false, editable: false), .unknown, "No role")
+        XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXGroup", hasTextRange: false, bundleID: "com.tinyspeck.slackmacgap", isVerb: false, editable: false), .unknown, "A group, as Electron shows")
     }
 
     func testAFieldIsTheSameOnlyInTheSameWindowWithTheSameTextBeforeTheCursor() {

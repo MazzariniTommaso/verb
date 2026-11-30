@@ -14,9 +14,16 @@ public enum InsertionPolicy {
 
     static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
 
-    public static func verdict(hasElement: Bool, role: String?, hasTextRange: Bool, bundleID: String, isVerb: Bool) -> Verdict {
+    /// Roles of things that show or hold other things but take no text: a page, a list, a window.
+    /// AXGroup and a missing role are not here: apps that expose little, such as Electron's, still get the paste.
+    public static let noTextRoles: Set<String> = ["AXWebArea", "AXList", "AXOutline", "AXTable", "AXScrollArea", "AXImage", "AXButton", "AXWindow", "AXApplication", "AXSplitGroup"]
+
+    /// `editable` is whether Accessibility says the element or one above it can be edited.
+    public static func verdict(hasElement: Bool, role: String?, hasTextRange: Bool, bundleID: String, isVerb: Bool, editable: Bool = false) -> Verdict {
         guard hasElement, !isVerb else { return .none }
         if hasTextRange || textRoles.contains(role ?? "") { return .textField }
+        // A page or a list with nothing editable in it, as after Show Desktop: nowhere to type.
+        if !editable, noTextRoles.contains(role ?? "") { return .none }
         // The desktop and Finder windows take files, not text.
         if bundleID == "com.apple.finder" { return .none }
         return .unknown

@@ -18,11 +18,13 @@ import VerbCore
     var before: String? = nil
     /// The app was too slow to say what has focus: it is asked again when the text is ready.
     var unanswered = false
+    /// Accessibility says the element, or one it sits in, can be edited.
+    var editable = false
     /// The field's window on the screens, to put the overlay on the one being written in.
     var windowFrame: CGRect? = nil
     /// Whether the focused element can take the text, or Verb should copy it for ⌘V instead.
     var verdict: InsertionPolicy.Verdict {
-        InsertionPolicy.verdict(hasElement: element != nil, role: role, hasTextRange: range != nil, bundleID: bundleID, isVerb: pid == ProcessInfo.processInfo.processIdentifier)
+        InsertionPolicy.verdict(hasElement: element != nil, role: role, hasTextRange: range != nil, bundleID: bundleID, isVerb: pid == ProcessInfo.processInfo.processIdentifier, editable: editable)
     }
     /// Apps that hold passwords: nothing typed or read there.
     static let sensitiveApps: Set<String> = ["com.agilebits.onepassword7", "com.1password.1password", "com.apple.Passwords", "com.apple.keychainaccess", "com.bitwarden.desktop",
@@ -99,10 +101,18 @@ import VerbCore
         let role = timedOut ? nil : element.flatMap { attribute($0, kAXRoleAttribute) as? String }
         let selection = !secure && includeSelection && !timedOut ? (element.flatMap { attribute($0, kAXSelectedTextAttribute) as? String } ?? "") : ""
         let frame = secure || timedOut ? nil : element.flatMap { windowFrame($0, pid: focus.pid) }
-        let target = TextTarget(pid: focus.pid, appName: app?.localizedName ?? app?.bundleURL?.deletingPathExtension().lastPathComponent ?? (bundleID.isEmpty ? "?" : bundleID), bundleID: bundleID, element: element, range: range,
+        var target = TextTarget(pid: focus.pid, appName: app?.localizedName ?? app?.bundleURL?.deletingPathExtension().lastPathComponent ?? (bundleID.isEmpty ? "?" : bundleID), bundleID: bundleID, element: element, range: range,
                                 role: role, selection: selection, secure: secure,
                                 unanswered: focus.unanswered || timedOut || (element == nil && FieldReach.recentlyWoken(focus.pid)), windowFrame: frame)
+        // Only a role that takes no text asks, so a field that answers as one costs nothing more.
+        if !timedOut, !secure, let element, InsertionPolicy.noTextRoles.contains(role ?? "") { target.editable = isEditable(element) }
         return details ? target.detailed() : target
+    }
+    /// Whether the element can be written to, or sits inside something that can, as a page's editable area.
+    static func isEditable(_ element: AXUIElement) -> Bool {
+        var settable: DarwinBoolean = false
+        if AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success, settable.boolValue { return true }
+        return attribute(element, "AXEditableAncestor") != nil
     }
     /// The same target with the window's title and the characters before the cursor, which tell the field from
     /// the same field showing another conversation. Read once the recording runs: they take several calls.
