@@ -315,8 +315,6 @@ private final class AudioSink: @unchecked Sendable {
     var onOpened: ((String, String, Double) -> Void)?
     /// The device opened last, by its identifier.
     private var openedID = ""
-    /// With the system microphone chosen, use the Mac's own rather than Bluetooth headphones.
-    var preferBuiltIn = true
     var running: Bool { input != nil }
     /// The name of the microphone in use, for messages.
     private(set) var inputName = ""
@@ -333,7 +331,7 @@ private final class AudioSink: @unchecked Sendable {
     /// of the keys.
     func prepare(deviceID: String) {
         guard !recording else { return }
-        if !running, Microphones.pick(deviceID, preferBuiltIn: preferBuiltIn)?.device.isBluetooth != false { return }
+        if !running, Microphones.pick(deviceID)?.device.isBluetooth != false { return }
         prepared = (try? open(deviceID)) != nil
     }
     /// The keys were for something else.
@@ -372,9 +370,9 @@ private final class AudioSink: @unchecked Sendable {
     func takeOffset(ofStream position: Int) -> Int { sink?.takeOffset(ofStream: position) ?? 0 }
 
     private func open(_ deviceID: String) throws {
-        // The system microphone may be headphones, where the Mac's own is kept instead. A chosen
-        // microphone that is missing gives way to the system's, and says so.
-        guard let pick = Microphones.pick(deviceID, preferBuiltIn: preferBuiltIn) else { throw VerbError("No microphone is available.") }
+        // On Automatic, Bluetooth headphones are passed over for another microphone. A chosen
+        // microphone that is missing gives way to another, and says so.
+        guard let pick = Microphones.pick(deviceID) else { throw VerbError("No microphone is available.") }
         let key = deviceID.isEmpty ? "system:" + pick.device.id : pick.standIn ? "instead:" + pick.device.id : deviceID
         if running, device == key { return }
         guard !recording else { return }
@@ -409,7 +407,7 @@ private final class AudioSink: @unchecked Sendable {
             }
             if change == .format, let previous, let same = Microphones.list().first(where: { $0.deviceID == previous.deviceID }),
                (try? attach(same, to: sink)) != nil { return }
-            if let pick = Microphones.pick(choice, preferBuiltIn: preferBuiltIn), (try? attach(pick.device, to: sink)) != nil {
+            if let pick = Microphones.pick(choice), (try? attach(pick.device, to: sink)) != nil {
                 if pick.device.deviceID != previous?.deviceID { onFallback?(pick.device.name) }
                 return
             }

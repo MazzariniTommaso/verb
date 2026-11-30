@@ -3,13 +3,14 @@ import Foundation
 /// Which microphone a dictation or a meeting uses, judged from what Core Audio reports.
 public enum MicrophoneChoice {
     /// What a microphone is, from how it is connected. The order is the one Verb looks in when
-    /// no microphone is chosen, with Bluetooth headphones moved after the Mac when asked.
+    /// no microphone is chosen: Bluetooth is the last of the real microphones.
     public enum Kind: Int, Comparable, Sendable, CaseIterable {
         /// Plugged in: a headset in the jack, a USB or Thunderbolt microphone or interface, a
         /// display's microphone. Close to the mouth, with nothing given up.
         case wired
         /// Bluetooth headphones: close to the mouth, but they play in call quality while their
-        /// microphone is open.
+        /// microphone is open, which spoils the sound of a video playing. Never picked on its own
+        /// while anything else is there; used when chosen, or when nothing else exists.
         case headset
         /// The Mac's own: clear in a quiet room, far from the mouth in a noisy one.
         case builtIn
@@ -44,18 +45,17 @@ public enum MicrophoneChoice {
         default: return nil
         }
     }
-    /// The kinds in the order Verb tries them.
-    public static func order(headsetFirst: Bool) -> [Kind] {
-        headsetFirst ? [.wired, .headset, .builtIn, .phone] : [.wired, .builtIn, .headset, .phone]
-    }
+    /// The kinds in the order Verb tries them. A Bluetooth microphone comes after the iPhone: some
+    /// Macs have no microphone of their own, and then it is better than none.
+    public static let order: [Kind] = [.wired, .builtIn, .phone, .headset]
 
-    /// The chosen microphone when it is there. Otherwise the first kind present in `order`;
+    /// The chosen microphone when it is there. Otherwise the first kind present in `order`, never Bluetooth while another exists;
     /// within a kind, the one macOS uses if it is of that kind. With the lid closed the Mac's
     /// own hears nothing and is passed over. Devices nobody speaks into are taken only when
     /// nothing else is there.
-    public static func pick(chosen: String, devices: [Device], systemDefault: String?, headsetFirst: Bool, lidClosed: Bool) -> Pick? {
+    public static func pick(chosen: String, devices: [Device], systemDefault: String?, lidClosed: Bool) -> Pick? {
         if !chosen.isEmpty, devices.contains(where: { $0.id == chosen }) { return Pick(id: chosen, standIn: false) }
-        for kind in order(headsetFirst: headsetFirst) where !(lidClosed && kind == .builtIn) {
+        for kind in order where !(lidClosed && kind == .builtIn) {
             let present = devices.filter { $0.kind == kind }
             if let device = present.first(where: { $0.id == systemDefault }) ?? present.first { return Pick(id: device.id, standIn: !chosen.isEmpty) }
         }

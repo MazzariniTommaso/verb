@@ -540,7 +540,6 @@ struct SheetWriting: Equatable {
         pruneMeetings()
         resources.writerProcess = { [weak self] in self?.writer.pid }
         reloadNotes()
-        recorder.preferBuiltIn = settings.preferBuiltInMic
         for record in history where record.mode == .dictation { learnWords(of: record.rawText) }
         noticeRecurringNames()
         // Totals without days or apps take them from what History holds.
@@ -677,7 +676,7 @@ struct SheetWriting: Equatable {
         // Devices that pass audio between apps, as Pro Tools' or a call's, are left out.
         let inputs = Microphones.list().filter { $0.kind != nil || $0.id == settings.microphoneID }
         if microphones != inputs { microphones = inputs }
-        let automatic = Microphones.pick("", preferBuiltIn: settings.preferBuiltInMic)?.device
+        let automatic = Microphones.pick("")?.device
         if automaticMicrophone != automatic { automaticMicrophone = automatic }
     }
     /// A microphone plugged in or taken out, or macOS's own changed: Core Audio says so, and the list follows.
@@ -807,7 +806,6 @@ struct SheetWriting: Equatable {
                 }
             }
             if old.keyOptions != settings.keyOptions { configureKeys() }
-            if old.preferBuiltInMic != settings.preferBuiltInMic { recorder.preferBuiltIn = settings.preferBuiltInMic; refreshMicrophones(); if !busy { refreshListening() } }
             if old.microphoneID != settings.microphoneID { refreshMicrophones() }
             if old.interfaceOptions != settings.interfaceOptions {
                 if old.interfaceOptions.language != settings.interfaceOptions.language {

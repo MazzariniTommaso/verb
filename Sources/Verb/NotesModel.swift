@@ -140,7 +140,7 @@ extension AppModel {
         do {
             try FileManager.default.createDirectory(at: meetingsFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             meetingRecorder.onProblem = { [weak self] problem in self?.notify(problem) }
-            try meetingRecorder.start(in: folder, microphone: settings.microphoneID, preferBuiltIn: settings.preferBuiltInMic)
+            try meetingRecorder.start(in: folder, microphone: settings.microphoneID)
             meetingKind = settings.meetingTemplate; meetingNotes = ""
             var journal = MeetingJournal(started: Date()); journal.template = meetingKind
             journal.save(in: folder)

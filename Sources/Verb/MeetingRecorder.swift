@@ -14,7 +14,6 @@ import VerbEngine
     private var system: AnyObject?
     /// The microphone as chosen in Settings, empty for the system's, to pick again after a change.
     private var choice = ""
-    private var preferBuiltIn = true
     private var restarts = RestartBudget()
     /// Why the Mac's sound can't be recorded, when it can't; the meeting goes on with the microphone.
     private(set) var systemProblem: String?
@@ -24,11 +23,11 @@ import VerbEngine
     private var watchdog: Task<Void, Never>?
     private var said = Set<String>()
 
-    func start(in folder: URL, microphone choice: String, preferBuiltIn: Bool) throws {
-        guard let pick = Microphones.pick(choice, preferBuiltIn: preferBuiltIn) else { throw VerbError("No microphone is available.") }
+    func start(in folder: URL, microphone choice: String) throws {
+        guard let pick = Microphones.pick(choice) else { throw VerbError("No microphone is available.") }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let writer = try TrackWriter(url: folder.appendingPathComponent("you.wav"))
-        self.choice = choice; self.preferBuiltIn = preferBuiltIn; restarts.reset()
+        self.choice = choice; restarts.reset()
         try openMicrophone(pick.device, into: writer)
         microphone = writer
         systemProblem = nil
@@ -83,7 +82,7 @@ import VerbEngine
         guard restarts.allow(at: Date().timeIntervalSinceReferenceDate) else { say(stopped); return }
         if change == .format, let previous, let same = Microphones.list().first(where: { $0.deviceID == previous.deviceID }),
            (try? openMicrophone(same, into: writer)) != nil { return }
-        if let pick = Microphones.pick(choice, preferBuiltIn: preferBuiltIn), (try? openMicrophone(pick.device, into: writer)) != nil { return }
+        if let pick = Microphones.pick(choice), (try? openMicrophone(pick.device, into: writer)) != nil { return }
         say(stopped)
     }
 

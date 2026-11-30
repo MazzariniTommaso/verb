@@ -513,13 +513,6 @@ public struct Settings: Codable, Equatable, Sendable {
         get { code ?? true }
         set { code = newValue }
     }
-    /// With no microphone chosen, the Mac's own before Bluetooth headphones. Off unless asked:
-    /// headphones are closer to the mouth, though they play in call quality while you dictate.
-    public var builtInMic: Bool?
-    public var preferBuiltInMic: Bool {
-        get { builtInMic ?? false }
-        set { builtInMic = newValue }
-    }
     /// Minutes without dictating before the models leave memory; 0 keeps them loaded.
     public var idle: Int?
     public var idleMinutes: Int {

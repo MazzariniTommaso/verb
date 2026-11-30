@@ -22,30 +22,41 @@ final class MicrophoneTests: XCTestCase {
     }
     func testAChosenMicrophoneIsUsedWhateverIsAround() {
         let devices = [mac, airPods, usb, proTools]
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: mac.id, devices: devices, systemDefault: airPods.id, headsetFirst: true, lidClosed: false), .init(id: mac.id, standIn: false))
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: proTools.id, devices: devices, systemDefault: mac.id, headsetFirst: false, lidClosed: false), .init(id: proTools.id, standIn: false),
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: mac.id, devices: devices, systemDefault: airPods.id, lidClosed: false), .init(id: mac.id, standIn: false))
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: proTools.id, devices: devices, systemDefault: mac.id, lidClosed: false), .init(id: proTools.id, standIn: false),
                        "chosen on purpose, even a virtual device is used")
     }
     func testWithNoneChosenTheHierarchyDecides() {
         let all = [iPhone, mac, airPods, usb, proTools]
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: all, systemDefault: proTools.id, headsetFirst: true, lidClosed: false)?.id, usb.id, "plugged in comes first")
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: all, systemDefault: proTools.id, lidClosed: false)?.id, usb.id, "plugged in comes first")
         let wireless = [iPhone, mac, airPods, proTools]
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: wireless, systemDefault: airPods.id, headsetFirst: true, lidClosed: false)?.id, airPods.id)
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: wireless, systemDefault: airPods.id, headsetFirst: false, lidClosed: false)?.id, mac.id)
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: wireless, systemDefault: airPods.id, headsetFirst: false, lidClosed: true)?.id, airPods.id,
-                       "with the lid closed the Mac's own microphone hears nothing")
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [iPhone, proTools], systemDefault: proTools.id, headsetFirst: true, lidClosed: false)?.id, iPhone.id,
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: wireless, systemDefault: airPods.id, lidClosed: false)?.id, mac.id,
+                       "AirPods are the system's input, and the Mac's own is still taken: their microphone would distort the video")
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [airPods, iPhone], systemDefault: airPods.id, lidClosed: false)?.id, iPhone.id, "an iPhone comes before Bluetooth")
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [iPhone, proTools], systemDefault: proTools.id, lidClosed: false)?.id, iPhone.id,
                        "a virtual device is never picked while a real one is there")
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [proTools], systemDefault: proTools.id, headsetFirst: true, lidClosed: false)?.id, proTools.id)
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [proTools], systemDefault: proTools.id, lidClosed: false)?.id, proTools.id)
+    }
+    func testBluetoothIsUsedOnlyWhenChosenOrWhenNothingElseExists() {
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: airPods.id, devices: [mac, airPods], systemDefault: mac.id, lidClosed: false), .init(id: airPods.id, standIn: false), "chosen on purpose")
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [airPods, proTools], systemDefault: airPods.id, lidClosed: false)?.id, airPods.id, "a Mac with no microphone of its own")
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [airPods, mac], systemDefault: airPods.id, lidClosed: true)?.id, airPods.id, "lid closed, nothing else hears")
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [airPods, mac, usb], systemDefault: airPods.id, lidClosed: false)?.id, usb.id)
+    }
+    func testASettingsFileFromBeforeTheSwitchWasRemovedStillDecodes() throws {
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings())) as! [String: Any]
+        object["builtInMic"] = true; object["microphoneID"] = "x"
+        let old = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(old.microphoneID, "x")
     }
     func testWithinAKindTheOneMacOSUsesWins() {
         let jack = MicrophoneChoice.Device(id: "BuiltInHeadphoneInputDevice", kind: .wired)
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [usb, jack, mac], systemDefault: jack.id, headsetFirst: false, lidClosed: false)?.id, jack.id)
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [usb, jack, mac], systemDefault: mac.id, headsetFirst: false, lidClosed: false)?.id, usb.id)
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [usb, jack, mac], systemDefault: jack.id, lidClosed: false)?.id, jack.id)
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: "", devices: [usb, jack, mac], systemDefault: mac.id, lidClosed: false)?.id, usb.id)
     }
     func testAMissingMicrophoneIsStoodInForAndSaidSo() {
-        XCTAssertEqual(MicrophoneChoice.pick(chosen: usb.id, devices: [mac, airPods], systemDefault: airPods.id, headsetFirst: false, lidClosed: false), .init(id: mac.id, standIn: true))
-        XCTAssertNil(MicrophoneChoice.pick(chosen: mac.id, devices: [], systemDefault: nil, headsetFirst: false, lidClosed: false))
+        XCTAssertEqual(MicrophoneChoice.pick(chosen: usb.id, devices: [mac, airPods], systemDefault: airPods.id, lidClosed: false), .init(id: mac.id, standIn: true))
+        XCTAssertNil(MicrophoneChoice.pick(chosen: mac.id, devices: [], systemDefault: nil, lidClosed: false))
     }
     /// Levels of a test: `room` for most of it, `voice` for a stretch, both in dBFS.
     private func levels(room: Double, voice: Double, spoken: Int = 60, total: Int = 200) -> [Float] {

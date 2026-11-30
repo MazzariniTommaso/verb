@@ -17,7 +17,7 @@ enum MicrophoneCheck {
             print("input \(device.deviceID)\t\(device.name)\t\(device.isBuiltIn ? "built-in" : device.isBluetooth ? "bluetooth" : "other")\t\(device.id == defaultID ? "system default" : "")")
         }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw VerbError("Microphone access is off for the app running this check.") }
-        guard let pick = Microphones.pick(chosen, preferBuiltIn: true) else { throw VerbError("No microphone is available.") }
+        guard let pick = Microphones.pick(chosen) else { throw VerbError("No microphone is available.") }
         print("using \(pick.device.name)\(pick.standIn ? " (standing in for the chosen one)" : "")")
 
         let before = bluetoothOutputs()

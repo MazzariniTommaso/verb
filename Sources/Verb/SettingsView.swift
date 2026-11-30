@@ -166,7 +166,7 @@ struct SettingsView: View {
     /// The automatic choice in one line, and the microphone it would use now.
     private var microphoneDetail: String {
         guard model.settings.microphoneID.isEmpty else { return t("If it isn’t there, Verb chooses on its own.", "Se non c’è, Verb sceglie da solo.") }
-        let order = model.settings.preferBuiltInMic ? t("Wired, this Mac, headphones, iPhone.", "Con filo, questo Mac, cuffie, iPhone.") : t("Wired, headphones, this Mac, iPhone.", "Con filo, cuffie, questo Mac, iPhone.")
+        let order = t("Wired, this Mac, iPhone. Bluetooth only when you choose it.", "Con filo, questo Mac, iPhone. Bluetooth solo se lo scegli.")
         guard let now = model.automaticMicrophone else { return order }
         return order + " " + t("Now: \(now.name).", "Ora: \(now.name).")
     }
@@ -177,12 +177,6 @@ struct SettingsView: View {
                 VerbPicker(title: t("Microphone", "Microfono"), selection: $model.settings.microphoneID,
                            options: [("", t("Automatic", "Automatico"))] + model.microphones.map { ($0.id, $0.name.isEmpty ? t("Microphone", "Microfono") : $0.name) })
                     .frame(width: 220)
-            }
-            if model.settings.microphoneID.isEmpty {
-                Hairline()
-                SwitchRow(title: t("This Mac’s microphone before headphones", "Il microfono del Mac prima delle cuffie"),
-                          detail: t("Headphones hear you better, but sound like a call while you dictate.", "Le cuffie ti sentono meglio, ma mentre detti suonano come in una chiamata."),
-                          isOn: $model.settings.preferBuiltInMic)
             }
             Hairline()
             SettingRow(title: t("Test the microphones", "Prova i microfoni"), detail: t("Find the one that hears you best.", "Scopri quello che ti sente meglio.")) {

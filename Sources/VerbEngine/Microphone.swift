@@ -30,11 +30,10 @@ public enum Microphones {
         return list().first { $0.deviceID == device }
     }
     /// The microphone a dictation or a meeting uses now, and whether it stands in for a chosen
-    /// one that is missing. See `MicrophoneChoice`; `preferBuiltIn` puts the Mac's own before
-    /// Bluetooth headphones.
-    public static func pick(_ chosen: String, preferBuiltIn: Bool) -> (device: MicrophoneDevice, standIn: Bool)? {
+    /// one that is missing. See `MicrophoneChoice`.
+    public static func pick(_ chosen: String) -> (device: MicrophoneDevice, standIn: Bool)? {
         let devices = list()
-        guard let pick = MicrophoneChoice.pick(chosen: chosen, devices: devices.map(\.choice), systemDefault: systemDefault()?.id, headsetFirst: !preferBuiltIn, lidClosed: lidClosed),
+        guard let pick = MicrophoneChoice.pick(chosen: chosen, devices: devices.map(\.choice), systemDefault: systemDefault()?.id, lidClosed: lidClosed),
               let device = devices.first(where: { $0.id == pick.id }) else { return nil }
         return (device, pick.standIn)
     }
