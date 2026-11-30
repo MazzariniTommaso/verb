@@ -25,6 +25,13 @@ public struct HarnessPreferences: Codable, Equatable, Sendable {
     public var model: String { get { models[provider.rawValue] ?? "" } set { models[provider.rawValue] = newValue } }
     public var executable: String { get { executables[provider.rawValue] ?? "" } set { executables[provider.rawValue] = newValue } }
 }
+public extension HarnessCatalog {
+    /// The model to start from when a provider has none chosen yet: Claude Code's fast one, the right
+    /// size for cleanup, if the CLI lists it. Nothing for a model already chosen or another provider.
+    func startingModel(current: String) -> String? {
+        current.isEmpty && provider == .claude && models.contains { $0.id == "haiku" } ? "haiku" : nil
+    }
+}
 public struct HarnessModel: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String

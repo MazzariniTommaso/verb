@@ -1299,9 +1299,9 @@ struct SheetWriting: Equatable {
                     if selection.isEmpty { try discard(record); status = "Select some text first."; outcome = .hint; return }
                     let most = RewriteBudget.maxWords(snapshot.cleanupProvider)
                     guard selection.split(whereSeparator: \.isWhitespace).count <= most else { try discard(record); status = "Select at most \(most) words for a voice edit."; outcome = .hint; return }
-                    RunLog.mark(id, "writing model start", "\(snapshot.cleanupProvider), \(snapshot.cleanupModel)")
+                    RunLog.mark(id, "writing model start", snapshot.writerDescription)
                     if snapshot.cleanupProvider == .local { try await writer.start() }
-                    output = try await client.edit(text: corrected, style: .natural, vocabulary: words.vocabulary, settings: snapshot, key: Secrets.read("cleanup"), instruction: corrected, selection: selection)
+                    output = try await client.edit(text: corrected, style: .natural, vocabulary: words.vocabulary, settings: snapshot, key: Secrets.read("cleanup"), instruction: corrected, selection: selection, trace: RunLog.tracer(id))
                     RunLog.mark(id, "writing model end", "answered")
                     record.rawText = selection; editedSelection = selection
                 } else if let exactSnippet { output = exactSnippet.expansion }
@@ -1321,14 +1321,14 @@ struct SheetWriting: Equatable {
                     if useModel && snapshot.cleanupProvider != .off && style != .verbatim && !resting && !missing {
                         setPhase(.polishing)
                         stage = "writing model"
-                        RunLog.mark(id, "writing model start", "\(snapshot.cleanupProvider), \(snapshot.cleanupModel)")
+                        RunLog.mark(id, "writing model start", snapshot.writerDescription)
                         // The names read from the field stay on this Mac: a remote model gets your dictionary only.
                         // Only the entries this text needs: a shorter prompt, read sooner.
                         let text = protected.text, vocabulary = VocabularyMatch.relevant(snapshot.writingStaysOnMac ? hints : words.vocabulary, to: text)
                         let custom = snapshot.stylePrompt(for: record.bundleID, site: site)
                         let polish = Task { () throws -> String in
                             if snapshot.cleanupProvider == .local { try await self.writer.start() }
-                            return try await self.cleanLongText(text, style: style, vocabulary: vocabulary, settings: snapshot, custom: custom)
+                            return try await self.cleanLongText(text, style: style, vocabulary: vocabulary, settings: snapshot, custom: custom, trace: RunLog.tracer(id))
                         }
                         // A model that doesn't answer in time, or that Escape skips, gives way to the words as said.
                         let wait = PolishWait()
@@ -1464,7 +1464,7 @@ struct SheetWriting: Equatable {
     nonisolated private func progressed(_ fraction: Double, operation id: UUID) {
         Task { @MainActor () -> Void in if queue.running == id { workProgress = fraction } }
     }
-    private func cleanLongText(_ text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, custom: String? = nil) async throws -> String {
+    private func cleanLongText(_ text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, custom: String? = nil, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
         // Bound context and output size for long dictations: parts of about 600 words, cut where
         // sentences end and joined the way the text was. Short dictations use one call.
         let parts = TextRules.parts(of: text)
@@ -1476,7 +1476,7 @@ struct SheetWriting: Equatable {
             for (index, part) in parts.enumerated() {
                 try Task.checkCancellation()
                 if parts.count > 1 { workProgress = Double(index) / Double(parts.count) }
-                result += part.joiner + (try await client.edit(text: part.text, style: style, vocabulary: VocabularyMatch.relevant(vocabulary, to: part.text), settings: settings, key: key, customStyle: custom, personal: personal))
+                result += part.joiner + (try await client.edit(text: part.text, style: style, vocabulary: VocabularyMatch.relevant(vocabulary, to: part.text), settings: settings, key: key, customStyle: custom, personal: personal, trace: trace))
             }
             return result
         }
@@ -1486,7 +1486,7 @@ struct SheetWriting: Equatable {
             func start() {
                 guard next < parts.count else { return }
                 let index = next, part = parts[index].text
-                group.addTask { (index, try await client.edit(text: part, style: style, vocabulary: VocabularyMatch.relevant(vocabulary, to: part), settings: settings, key: key, customStyle: custom, personal: personal)) }
+                group.addTask { (index, try await client.edit(text: part, style: style, vocabulary: VocabularyMatch.relevant(vocabulary, to: part), settings: settings, key: key, customStyle: custom, personal: personal, trace: trace)) }
                 next += 1
             }
             for _ in 0..<3 { start() }

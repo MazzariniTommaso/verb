@@ -14,6 +14,27 @@ final class HarnessPolicyTests: XCTestCase {
         settings.harnessOptions.provider = .claude; XCTAssertEqual(settings.harnessOptions.model, "haiku")
         settings.harnessOptions.provider = .codex; XCTAssertEqual(settings.harnessOptions.model, "account-model")
     }
+    func testTheWriterInTheLogIsTheOneReallyUsed() {
+        var settings = Settings()
+        XCTAssertEqual(settings.writerDescription, "local, qwen3:4b-instruct-2507-q4_K_M")
+        // The stored Ollama model stays behind a subscription CLI: the log names the CLI's own.
+        settings.cleanupProvider = .harness; settings.harnessOptions.provider = .claude; settings.harnessOptions.model = "haiku"
+        XCTAssertEqual(settings.writerDescription, "harness claude, haiku")
+        settings.harnessOptions.model = ""
+        XCTAssertEqual(settings.writerDescription, "harness claude, no model")
+        settings.cleanupProvider = .endpoint; settings.cleanupEndpoint = "https://user:secret@example.com/v1"; settings.hostedCleanupModel = "llama-3.3-70b"
+        XCTAssertEqual(settings.writerDescription, "endpoint, llama-3.3-70b")
+        settings.cleanupProvider = .off
+        XCTAssertEqual(settings.writerDescription, "off")
+    }
+    func testClaudeCodeStartsOnHaikuOnlyWhenNoModelIsChosenAndTheCLIListsIt() {
+        let haiku = HarnessModel(id: "haiku", name: "Haiku 4.5"), opus = HarnessModel(id: "opus", name: "Opus")
+        let claude = HarnessCatalog(provider: .claude, executable: "/x/claude", models: [opus, haiku], account: "", source: "")
+        XCTAssertEqual(claude.startingModel(current: ""), "haiku")
+        XCTAssertNil(claude.startingModel(current: "opus"), "a model already chosen stays")
+        XCTAssertNil(HarnessCatalog(provider: .claude, executable: "/x/claude", models: [opus], account: "", source: "").startingModel(current: ""))
+        XCTAssertNil(HarnessCatalog(provider: .codex, executable: "/x/codex", models: [haiku], account: "", source: "").startingModel(current: ""))
+    }
     func testSubscriptionModeRejectsAPIAndLoggedOutAccounts() throws {
         XCTAssertThrowsError(try HarnessPolicy.subscriptionAccount(.claude, ["loggedIn": true, "authMethod": "api_key", "apiProvider": "firstParty", "subscriptionType": "pro"]))
         XCTAssertThrowsError(try HarnessPolicy.subscriptionAccount(.claude, ["loggedIn": false]))

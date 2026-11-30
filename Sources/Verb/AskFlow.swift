@@ -96,10 +96,10 @@ extension AppModel {
         let system = Assistant.systemPrompt(personal: snapshot.personalInstructions, place: draft ? place : nil, style: draft ? style : nil, hasContext: near != nil || screen != nil, conversation: !earlier.isEmpty)
         let user = Assistant.userMessage(request: request, near: near, screen: screen, earlier: earlier)
         setPhase(.polishing)
-        RunLog.mark(record.id, "writing model start", "\(snapshot.cleanupProvider), \(snapshot.cleanupModel)")
+        RunLog.mark(record.id, "writing model start", snapshot.writerDescription)
         if snapshot.cleanupProvider == .local { try await writer.start() }
         if draft, let target {
-            let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"))
+            let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"), trace: RunLog.tracer(record.id))
             RunLog.mark(record.id, "writing model end", "answered")
             try Task.checkCancellation()
             let shaped = choice.style == .lowercase ? TextRules.chatCase(text, keep: Set(words.vocabulary.map(\.word)).union(AppModel.properNames(in: text))) : text
@@ -116,7 +116,7 @@ extension AppModel {
         answerTarget = field ? target : nil
         showAnswer(AnswerCard(request: request, streaming: true, canInsert: field))
         let card = answer?.id
-        let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"), partial: { [weak self] so in
+        let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"), trace: RunLog.tracer(record.id), partial: { [weak self] so in
             Task { @MainActor in if let self, self.answer?.id == card { self.answer?.text = so } }
         })
         RunLog.mark(record.id, "writing model end", "answered")

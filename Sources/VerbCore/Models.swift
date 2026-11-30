@@ -416,6 +416,16 @@ public struct Settings: Codable, Equatable, Sendable {
     public var hostedCleanupModel = ""
     /// The writing model in use, as one value: a model that failed rests until another is chosen.
     public var writerIdentity: String { [cleanupProvider.rawValue, cleanupModel, hostedCleanupModel, cleanupEndpoint, harnessOptions.provider.rawValue, harnessOptions.model].joined(separator: "|") }
+    /// The writer a request really goes to, for logs: `cleanupModel` is only Ollama's model, and a
+    /// subscription CLI has its own. Never the endpoint's address or key.
+    public var writerDescription: String {
+        switch cleanupProvider {
+        case .local: return "local, \(cleanupModel)"
+        case .endpoint: return "endpoint, \(hostedCleanupModel.isEmpty ? "no model" : hostedCleanupModel)"
+        case .harness: return "harness \(harnessOptions.provider.rawValue), \(harnessOptions.model.isEmpty ? "no model" : harnessOptions.model)"
+        case .off: return "off"
+        }
+    }
     /// Whether the writing model runs on this Mac: Verb's own Ollama, or a server on this Mac.
     /// Only then do the names read from the field go to it.
     public var writingStaysOnMac: Bool { cleanupProvider == .local || (cleanupProvider == .endpoint && EndpointPolicy.isOnThisMac(cleanupEndpoint)) }

@@ -29,6 +29,7 @@ extension AppModel {
                 try Task.checkCancellation()
                 guard harnessRequest == request, settings.harnessOptions.provider == options.provider, settings.harnessOptions.executable == options.executable else { return }
                 harnessCatalogs[options.provider.rawValue] = catalog
+                if let start = catalog.startingModel(current: settings.harnessOptions.model) { settings.harnessOptions.model = start }
                 try JSONStore.save(harnessCatalogs, to: paths.root.appendingPathComponent("harness-catalogs.json"))
             } catch is CancellationError { }
             catch { if harnessRequest == request { harnessError = error.localizedDescription } }

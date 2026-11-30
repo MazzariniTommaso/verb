@@ -54,6 +54,9 @@ import VerbCore
         let trace = traces[id] ?? { let new = Trace(); traces[id] = new; return new }()
         say("\(step) \(ms(trace)) ms\(detail.isEmpty ? "" : " · " + detail)")
     }
+    /// What a subscription CLI's call reports (launched, first output, ended), as marks of one dictation.
+    /// No text, only the step.
+    static func tracer(_ id: UUID) -> @Sendable (String) -> Void { { step in Task { @MainActor in mark(id, step) } } }
     /// A recording that was set aside before it was written: why.
     static func dropped(_ id: UUID, _ reason: String) { mark(id, "dropped", reason) }
     /// A dictation that failed: the phase it was in, the kind of error, and what the recording was like.

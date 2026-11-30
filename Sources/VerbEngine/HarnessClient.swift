@@ -45,8 +45,8 @@ public final class HarnessClient: @unchecked Sendable {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Verb-CLI-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]); return url
     }
-    private func run(_ executable: String, _ arguments: [String], in directory: URL, input: String = "", timeout: TimeInterval = 35, environment: [String: String]? = nil) async throws -> String {
-        let child = try CLIProcess(executable: executable, arguments: arguments, directory: directory, environment: environment ?? Self.environment(executable: executable), timeout: timeout)
+    private func run(_ executable: String, _ arguments: [String], in directory: URL, input: String = "", timeout: TimeInterval = 35, environment: [String: String]? = nil, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
+        let child = try CLIProcess(executable: executable, arguments: arguments, directory: directory, environment: environment ?? Self.environment(executable: executable), timeout: timeout, trace: trace)
         defer { child.stop() }
         return try await withTaskCancellationHandler { child.sendText(input); return try await child.collect() } onCancel: { child.stop() }
     }
@@ -84,7 +84,7 @@ public final class HarnessClient: @unchecked Sendable {
         var models: [HarnessModel] = [], account = "", source = ""
         switch provider {
         case .claude:
-            account = try await claudeAccount(executable, directory)
+            account = try await claudeAccount(executable, directory); Self.confirm("claude:" + executable)
             let child = try CLIProcess(executable: executable, arguments: Self.claudeArguments + ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], directory: directory, environment: Self.environment(executable: executable), timeout: 35)
             defer { child.stop() }
             models = try await withTaskCancellationHandler {
@@ -199,15 +199,19 @@ public final class HarnessClient: @unchecked Sendable {
     private func copilot(_ executable: String, _ directory: URL) throws -> CLIProcess {
         try CLIProcess(executable: executable, arguments: ["--headless", "--stdio", "--no-auto-update", "--log-level", "error"], directory: directory, environment: Self.environment(executable: executable), timeout: 100, framing: .contentLength)
     }
-    public func edit(system: String, user: String, settings: Settings) async throws -> String {
+    /// `trace` hears the steps of the call, with no text: the login check, the CLI launched, its first
+    /// output and its end, so a slow answer can be split into start-up and the model's own time.
+    public func edit(system: String, user: String, settings: Settings, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
         try HarnessPolicy.requireCloud(settings)
         let options = settings.harnessOptions, provider = options.provider
         guard let executable = Self.executable(for: provider, override: options.executable) else { throw VerbError("\(Self.cliName(provider)) is not installed or its executable moved.") }
         let directory = try workspace(); defer { try? FileManager.default.removeItem(at: directory) }
         switch provider {
         case .claude:
-            if !Self.recentlyConfirmed("claude:" + executable) { _ = try await claudeAccount(executable, directory); Self.confirm("claude:" + executable) }
-            let output = try await run(executable, Self.claudeEditArguments(model: options.model, system: system, in: directory), in: directory, input: user, timeout: 100)
+            if !Self.recentlyConfirmed("claude:" + executable) {
+                trace?("CLI login check start"); _ = try await claudeAccount(executable, directory); Self.confirm("claude:" + executable); trace?("CLI login check end")
+            }
+            let output = try await run(executable, Self.claudeEditArguments(model: options.model, system: system, in: directory), in: directory, input: user, timeout: 100, trace: trace)
             let result = try object(output)
             guard result["is_error"] as? Bool != true, result["subtype"] as? String == "success", let text = result["result"] as? String else { throw VerbError("Claude could not complete cleanup. Check model access or your subscription limit. " + (result["result"] as? String ?? "")) }
             return text
@@ -223,7 +227,7 @@ public final class HarnessClient: @unchecked Sendable {
             var args = ["exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--model", options.model, "--json", "--output-schema", schema.path, "-c", "forced_login_method=\"chatgpt\"", "-c", "model_provider=\"openai\"", "-c", "web_search=\"disabled\"", "-c", "project_doc_max_bytes=0", "-c", "model_reasoning_effort=\"low\"", "-c", "analytics.enabled=false"]
             for feature in ["shell_tool", "unified_exec", "code_mode", "code_mode_host", "multi_agent", "multi_agent_v2", "hooks", "plugins", "apps"] { args += ["-c", "features.\(feature)=false"] }
             args += ["-"]
-            let output = try await run(executable, args, in: directory, input: system + "\nReturn the edited dictation in the JSON text field.\nInput JSON:\n" + user, timeout: 100)
+            let output = try await run(executable, args, in: directory, input: system + "\nReturn the edited dictation in the JSON text field.\nInput JSON:\n" + user, timeout: 100, trace: trace)
             var text: String?
             for line in output.components(separatedBy: .newlines) {
                 guard let event = try? object(line) else { continue }

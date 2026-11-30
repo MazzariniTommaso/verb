@@ -114,7 +114,7 @@ public final class ModelClient: @unchecked Sendable {
         } catch { try? FileManager.default.removeItem(at: destination); throw error }
     }
     /// `personal` is what the user wrote about themselves, which shapes names, tone and signatures.
-    public func edit(text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, key: String, instruction: String? = nil, selection: String? = nil, customStyle: String? = nil, personal: String? = nil) async throws -> String {
+    public func edit(text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, key: String, instruction: String? = nil, selection: String? = nil, customStyle: String? = nil, personal: String? = nil, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
         guard settings.cleanupProvider != .off else { throw VerbError("Enable a writing model in Models to use voice editing.") }
         let system: String
         if instruction != nil {
@@ -124,7 +124,7 @@ public final class ModelClient: @unchecked Sendable {
         let payload = instruction.map { ["instruction": $0, "text": selection ?? text] } ?? ["text": text]
         let user = String(data: try JSONSerialization.data(withJSONObject: payload), encoding: .utf8)!
         if settings.cleanupProvider == .harness {
-            let response = try await HarnessClient().edit(system: system, user: user, settings: settings)
+            let response = try await HarnessClient().edit(system: system, user: user, settings: settings, trace: trace)
             return try TextRules.validateCleanup(original: selection ?? text, result: response)
         }
         let isLocal = settings.cleanupProvider == .local
@@ -169,10 +169,10 @@ public final class ModelClient: @unchecked Sendable {
     /// Asks the writing model a question or for a text, with the answer as it comes: `partial`
     /// hears the whole answer so far, from a model on this Mac or a server that streams. A
     /// subscription CLI answers at once, at the end.
-    public func ask(system: String, user: String, settings: Settings, key: String, partial: (@Sendable (String) -> Void)? = nil) async throws -> String {
+    public func ask(system: String, user: String, settings: Settings, key: String, trace: (@Sendable (String) -> Void)? = nil, partial: (@Sendable (String) -> Void)? = nil) async throws -> String {
         guard settings.cleanupProvider != .off else { throw VerbError("Choose a writing model in Models to ask Verb.") }
         if settings.cleanupProvider == .harness {
-            let answer = try await HarnessClient().edit(system: system, user: user, settings: settings)
+            let answer = try await HarnessClient().edit(system: system, user: user, settings: settings, trace: trace)
             return Assistant.tidyAnswer(answer)
         }
         let isLocal = settings.cleanupProvider == .local

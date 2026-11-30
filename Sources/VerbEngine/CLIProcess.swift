@@ -12,20 +12,22 @@ final class CLIProcess: @unchecked Sendable {
     private let deadline: Date
     private let framing: Framing
     private let lifecycle = NSLock()
-    private var stopped = false
+    private var stopped = false, heard = false
+    private let trace: (@Sendable (String) -> Void)?
     var exitCode: Int32 { process.terminationStatus }
     var errorText: String { String(decoding: stderr.suffix(2000), as: UTF8.self) }
     /// A child that exits without reading its input would otherwise take Verb down with SIGPIPE.
     /// Ignored, the write fails instead. Process starts each child with default signal handling.
     private static let brokenPipesFail: Void = { _ = signal(SIGPIPE, SIG_IGN) }()
-    init(executable: String, arguments: [String], directory: URL, environment: [String: String], timeout: TimeInterval = 60, framing: Framing = .lines) throws {
+    init(executable: String, arguments: [String], directory: URL, environment: [String: String], timeout: TimeInterval = 60, framing: Framing = .lines, trace: (@Sendable (String) -> Void)? = nil) throws {
         let deadline = Date().addingTimeInterval(timeout), pipe = Pipe()
-        self.framing = framing; self.deadline = deadline; input = InputWriter(pipe.fileHandleForWriting, until: deadline)
+        self.framing = framing; self.deadline = deadline; self.trace = trace; input = InputWriter(pipe.fileHandleForWriting, until: deadline)
         process.executableURL = URL(fileURLWithPath: executable); process.arguments = arguments
         process.currentDirectoryURL = directory; process.environment = environment
         process.standardInput = pipe; process.standardOutput = output; process.standardError = errors
         _ = Self.brokenPipesFail
         try process.run()
+        trace?("CLI launched")
         for fd in [output.fileHandleForReading.fileDescriptor, errors.fileHandleForReading.fileDescriptor] { _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) }
     }
     deinit { stop() }
@@ -66,6 +68,7 @@ final class CLIProcess: @unchecked Sendable {
         try Task.checkCancellation()
         guard Date() < deadline else { stop(); throw VerbError("The CLI took too long. The original transcript is safe. Check its login or usage limit and retry.") }
         let data = drain(output.fileHandleForReading); buffer.append(data); totalBytes += data.count
+        if !heard, !data.isEmpty { heard = true; trace?("CLI first output") }
         let diagnostics = drain(errors.fileHandleForReading); stderr.append(diagnostics)
         if stderr.count > 16000 { stderr = Data(stderr.suffix(16000)) }
         guard totalBytes <= 4_000_000 else { stop(); throw VerbError("The CLI returned too much output.") }
@@ -103,6 +106,7 @@ final class CLIProcess: @unchecked Sendable {
             if !process.isRunning { try pump(); break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
+        trace?("CLI ended, exit \(process.terminationStatus)")
         guard process.terminationStatus == 0 else {
             // Codex and Claude Code say why on standard output, as JSON, and nothing on standard error.
             let reason = errorText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? HarnessPolicy.failureReason(output: String(decoding: buffer, as: UTF8.self)) ?? "" : errorText

@@ -41,7 +41,7 @@ Why it's worth a look if you write software:
 - **Code by voice.** In editors and terminals Verb reads the open project: “user id” becomes `userId`, “app model dot swift” becomes `AppModel.swift`, and in a terminal “tag index dot ts” becomes `@src/index.ts` for Claude Code.
 - **Ask, not only dictate.** Hold **⌥⌘** and ask: the writing model answers in the overlay's box, and the next question follows on from the last. The same keys take any request: Verb writes the reply you describe where the cursor is, or does it on the Mac (opens an app or a site, finds a file, adds a word to the dictionary).
 - **Nothing gets lost.** The raw transcript is saved before any rewriting, the clipboard is always given back, and a cancelled dictation can be restored for eight seconds. One of 15 seconds or more then stays in History, ready to retry.
-- **Readable codebase.** A pure-Swift core and engine with 283 tests, native SwiftUI and AppKit, a snapshot renderer for every screen, and scripted UI checks.
+- **Readable codebase.** A pure-Swift core and engine with 292 tests, native SwiftUI and AppKit, a snapshot renderer for every screen, and scripted UI checks.
 
 ## Contents
 
@@ -206,7 +206,7 @@ Start reading here:
 
 ```sh
 bash scripts/build.sh                    # release/Verb.app, signed ad hoc
-swift test                               # 283 tests: VerbCoreTests and VerbEngineTests
+swift test                               # 292 tests: VerbCoreTests and VerbEngineTests
 swift build -c release --product verb-check
 bash scripts/package.sh                  # release/Verb.dmg to share, about 10 MB
 ```
@@ -249,7 +249,7 @@ VERB_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" VERB_NOTARY_PR
 
 **Start timings.** Each dictation logs one line per step of its start, with the milliseconds since the keys went down: the keys, the field read, the capsule shown, the microphone open, its first sound, the recording, the site, the names. Only numbers, bundle identifiers, Accessibility roles and verdicts, never text. Watch them while you dictate: `/usr/bin/log stream --predicate 'subsystem == "app.verb.dictation" AND (category == "start" OR category == "run")'`.
 
-**End timings.** After the keys come up, the same log (category `run`) gives one line per step with the milliseconds since they went up: the recording measured, the speech written (model and audio length), the rules, the writing model when it ran, the guard, the paste. A dictation that fails says in which phase, with what kind of error, and what its recording was like: length, peak and share of voice. Never any text.
+**End timings.** After the keys come up, the same log (category `run`) gives one line per step with the milliseconds since they went up: the recording measured, the speech written (model and audio length), the rules, the writing model when it ran (with the writer really used: for a subscription CLI its name and model, never an address or a key), and for Claude Code, Codex and Cursor the CLI launched, its first output and its end with the exit status, the guard, the paste. A dictation that fails says in which phase, with what kind of error, and what its recording was like: length, peak and share of voice. Never any text.
 
 **Engines without the app.** `MODEL_ROOT` holds an `MLX` folder with one folder per model, just as `Contents/Resources/MLXModels` does inside the app.
 
@@ -331,6 +331,8 @@ Audio is downmixed to 16 kHz and cut into segments of at most 28 s near quiet po
 - API-key environment variables and endpoint overrides are stripped, and API-key logins are refused. Claude and Codex must use a subscription login, Gemini Google OAuth, and Cursor a non-API login.
 - Verb never reads OAuth tokens. Each CLI authenticates itself. Model catalogs come from the CLI, never from a hardcoded list.
 - Remote processing is off in a fresh profile. There's no fallback to another provider or to API billing. A failed clean-up keeps the original transcript.
+
+When you choose Claude Code and no model is chosen yet, Verb starts on Haiku if the CLI lists it: the fast one, enough for clean-up. Any model the CLI lists can be picked instead.
 
 These calls count against your plan's limits.
 
