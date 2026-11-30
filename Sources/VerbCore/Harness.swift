@@ -51,6 +51,9 @@ public struct HarnessCatalog: Codable, Equatable, Sendable {
     }
 }
 public enum HarnessPolicy {
+    /// Whether the answer to a request may search the web: only through Claude Code, the one
+    /// subscription CLI started with a tool, and only that tool. Drafts, edits and clean-up never do.
+    public static func answersMaySearch(_ settings: Settings) -> Bool { settings.cleanupProvider == .harness && settings.harnessOptions.provider == .claude }
     /// Said when a CLI's account check finds no one signed in.
     public static let notSignedIn = "It isn’t signed in: open Terminal, run the CLI and sign in, then refresh."
     /// Why a CLI that exited with an error failed, from what it printed. Codex and Claude Code

@@ -113,7 +113,9 @@ extension AppModel {
         let place = target.map { site?.name ?? $0.appName }
         // A question asked with the box open, or soon after it closed, follows on from the ones before it.
         let earlier = memory.earlier(boxOpen: answer != nil, now: Date())
-        let system = Assistant.systemPrompt(personal: snapshot.personalInstructions, place: draft ? place : nil, style: draft ? style : nil, hasContext: near != nil || screen != nil, conversation: !earlier.isEmpty, hasSelection: selectionWords > 0)
+        // The answer shown in the box may look things up on the web with Claude Code; a draft written at the cursor never does.
+        let search = !draft && HarnessPolicy.answersMaySearch(snapshot)
+        let system = Assistant.systemPrompt(personal: snapshot.personalInstructions, place: draft ? place : nil, style: draft ? style : nil, hasContext: near != nil || screen != nil, conversation: !earlier.isEmpty, hasSelection: selectionWords > 0, search: search)
         let user = Assistant.userMessage(request: request, near: near, screen: screen, earlier: earlier, selection: selection, selectionLimit: RewriteBudget.maxWords(snapshot.cleanupProvider))
         setPhase(.polishing)
         RunLog.mark(record.id, "writing model start", snapshot.writerDescription)
@@ -136,7 +138,7 @@ extension AppModel {
         answerTarget = field ? target : nil
         showAnswer(AnswerCard(request: request, streaming: true, canInsert: field))
         let card = answer?.id
-        let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"), trace: RunLog.tracer(record.id), partial: { [weak self] so in
+        let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"), search: search, trace: RunLog.tracer(record.id), partial: { [weak self] so in
             Task { @MainActor in if let self, self.answer?.id == card { self.answer?.text = so } }
         })
         RunLog.mark(record.id, "writing model end", "answered")

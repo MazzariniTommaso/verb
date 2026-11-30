@@ -27,6 +27,18 @@ final class HarnessPolicyTests: XCTestCase {
         settings.cleanupProvider = .off
         XCTAssertEqual(settings.writerDescription, "off")
     }
+    func testOnlyClaudeCodeAnswersMaySearchTheWeb() {
+        var settings = Settings()
+        XCTAssertFalse(HarnessPolicy.answersMaySearch(settings), "A model on this Mac never searches")
+        settings.cleanupProvider = .harness; settings.harnessOptions.provider = .claude
+        XCTAssertTrue(HarnessPolicy.answersMaySearch(settings))
+        for provider in HarnessProvider.allCases where provider != .claude {
+            settings.harnessOptions.provider = provider
+            XCTAssertFalse(HarnessPolicy.answersMaySearch(settings), provider.title)
+        }
+        settings.harnessOptions.provider = .claude; settings.cleanupProvider = .endpoint
+        XCTAssertFalse(HarnessPolicy.answersMaySearch(settings), "A server never searches")
+    }
     func testClaudeCodeStartsOnHaikuOnlyWhenNoModelIsChosenAndTheCLIListsIt() {
         let haiku = HarnessModel(id: "haiku", name: "Haiku 4.5"), opus = HarnessModel(id: "opus", name: "Opus")
         let claude = HarnessCatalog(provider: .claude, executable: "/x/claude", models: [opus, haiku], account: "", source: "")

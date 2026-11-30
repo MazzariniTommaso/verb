@@ -169,10 +169,11 @@ public final class ModelClient: @unchecked Sendable {
     /// Asks the writing model a question or for a text, with the answer as it comes: `partial`
     /// hears the whole answer so far, from a model on this Mac or a server that streams. A
     /// subscription CLI answers at once, at the end.
-    public func ask(system: String, user: String, settings: Settings, key: String, trace: (@Sendable (String) -> Void)? = nil, partial: (@Sendable (String) -> Void)? = nil) async throws -> String {
+    /// `search` is for the answer to a request: Claude Code may then search the web.
+    public func ask(system: String, user: String, settings: Settings, key: String, search: Bool = false, trace: (@Sendable (String) -> Void)? = nil, partial: (@Sendable (String) -> Void)? = nil) async throws -> String {
         guard settings.cleanupProvider != .off else { throw VerbError("Choose a writing model in Models to ask Verb.") }
         if settings.cleanupProvider == .harness {
-            let answer = try await HarnessClient().edit(system: system, user: user, settings: settings, trace: trace)
+            let answer = try await HarnessClient().edit(system: system, user: user, settings: settings, search: search, trace: trace)
             return Assistant.tidyAnswer(answer)
         }
         let isLocal = settings.cleanupProvider == .local

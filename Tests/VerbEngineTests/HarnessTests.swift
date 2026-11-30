@@ -72,6 +72,29 @@ final class HarnessTests: XCTestCase {
         XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), system)
         XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? NSNumber)?.intValue, 0o600)
     }
+    func testWebSearchIsTheOnlyToolAndOnlyWhenAsked() throws {
+        func value(after flag: String, in arguments: [String]) -> String? { arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
+        let plain = try HarnessClient.claudeEditArguments(model: "m", system: "s", in: directory)
+        XCTAssertEqual(value(after: "--tools", in: plain), "", "Edits and clean-up have no tool")
+        XCTAssertFalse(plain.contains("--allowedTools"))
+        let directory = self.directory.appendingPathComponent("search"); try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let search = try HarnessClient.claudeEditArguments(model: "m", system: "s", in: directory, search: true)
+        XCTAssertEqual(value(after: "--tools", in: search), "WebSearch"); XCTAssertEqual(value(after: "--allowedTools", in: search), "WebSearch")
+        // Everything else of the sandbox stays, and nothing else is allowed.
+        for arguments in [plain, search] {
+            XCTAssertTrue(arguments.contains("--safe-mode") && arguments.contains("--strict-mcp-config") && arguments.contains("--no-session-persistence") && arguments.contains("--disable-slash-commands"))
+            XCTAssertEqual(value(after: "--mcp-config", in: arguments), "{\"mcpServers\":{}}"); XCTAssertEqual(value(after: "--permission-mode", in: arguments), "dontAsk")
+            XCTAssertEqual(value(after: "--output-format", in: arguments), "json")
+            XCTAssertFalse(arguments.contains("--dangerously-skip-permissions") || arguments.contains("--disallowedTools") || arguments.contains("--add-dir"))
+        }
+        XCTAssertEqual(search.filter { $0 == "--tools" || $0 == "--allowedTools" }.count, 2)
+        XCTAssertGreaterThan(HarnessClient.timeout(search: true), HarnessClient.timeout(search: false))
+    }
+    func testSearchesAreCountedNeverQuoted() {
+        XCTAssertEqual(HarnessClient.searches(in: ["usage": ["server_tool_use": ["web_search_requests": 2, "web_fetch_requests": 0]]]), 2)
+        XCTAssertEqual(HarnessClient.searches(in: ["usage": ["input_tokens": 10]]), 0)
+        XCTAssertEqual(HarnessClient.searches(in: [:]), 0)
+    }
     func testLargeRequestToAChildThatExitsWithoutReading() async throws {
         // Past the 64 KB a pipe holds: the write fails on a closed pipe, and must neither kill the test process nor hang.
         let request = String(repeating: "private words ", count: 100_000)

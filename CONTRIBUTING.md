@@ -19,7 +19,7 @@ These are what make Verb trustworthy. A change that breaks one of them won't be 
 7. **A writing model never changes meaning silently.** `CleanupGuard` stays on the path of every clean-up.
 8. **Subscription CLIs stay sandboxed.**
    - No shell, and no text in `argv`.
-   - Tools, MCP, hooks and web access are disabled.
+   - Tools, MCP, hooks and web access are disabled. The one exception: the answer to a ⌥⌘ question, with Claude Code, starts it with web search as its only tool (`HarnessPolicy.answersMaySearch`). Drafts, edits, clean-up and every other CLI stay without.
    - There is no fallback to API keys or to another provider.
 
 ## Setup

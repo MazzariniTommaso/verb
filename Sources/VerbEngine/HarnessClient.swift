@@ -54,17 +54,28 @@ public final class HarnessClient: @unchecked Sendable {
         guard let data = text.data(using: .utf8), let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw VerbError("The CLI returned an unsupported response. Update it and refresh the connection.") }
         return object
     }
-    private static let claudeArguments = ["-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--permission-mode", "dontAsk", "--disable-slash-commands"]
+    /// Claude Code started with every tool off, or, for the answer to a request, with web search as
+    /// the only one: `dontAsk` refuses whatever isn't allowed by name.
+    private static func claudeArguments(search: Bool = false) -> [String] {
+        ["-p", "--safe-mode", "--tools", search ? "WebSearch" : "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--permission-mode", "dontAsk", "--disable-slash-commands"]
+            + (search ? ["--allowedTools", "WebSearch"] : [])
+    }
+    /// A search takes a model several turns: it gets longer than a plain answer.
+    static func timeout(search: Bool) -> TimeInterval { search ? 180 : 100 }
+    /// How many searches Claude Code says it made, from its JSON result: a count, never a query.
+    static func searches(in result: [String: Any]) -> Int {
+        (((result["usage"] as? [String: Any])?["server_tool_use"] as? [String: Any])?["web_search_requests"] as? Int) ?? 0
+    }
     /// The system prompt carries dictionary words and text read around the cursor. argv shows up
     /// in process listings and security logs, so the prompt goes in a private file of the call's
     /// workspace instead.
-    static func claudeEditArguments(model: String, system: String, in directory: URL) throws -> [String] {
+    static func claudeEditArguments(model: String, system: String, in directory: URL, search: Bool = false) throws -> [String] {
         let prompt = directory.appendingPathComponent("system-prompt.txt")
         let descriptor = open(prompt.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         try handle.write(contentsOf: Data(system.utf8)); try handle.close()
-        return claudeArguments + ["--model", model, "--output-format", "json", "--system-prompt-file", prompt.path]
+        return claudeArguments(search: search) + ["--model", model, "--output-format", "json", "--system-prompt-file", prompt.path]
     }
     private func claudeAccount(_ executable: String, _ directory: URL) async throws -> String {
         try HarnessPolicy.subscriptionAccount(.claude, object(await run(executable, ["--safe-mode", "auth", "status", "--json"], in: directory)))
@@ -85,7 +96,7 @@ public final class HarnessClient: @unchecked Sendable {
         switch provider {
         case .claude:
             account = try await claudeAccount(executable, directory); Self.confirm("claude:" + executable)
-            let child = try CLIProcess(executable: executable, arguments: Self.claudeArguments + ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], directory: directory, environment: Self.environment(executable: executable), timeout: 35)
+            let child = try CLIProcess(executable: executable, arguments: Self.claudeArguments() + ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], directory: directory, environment: Self.environment(executable: executable), timeout: 35)
             defer { child.stop() }
             models = try await withTaskCancellationHandler {
                 try child.send(["type": "control_request", "request_id": "catalog", "request": ["subtype": "initialize"]])
@@ -201,7 +212,8 @@ public final class HarnessClient: @unchecked Sendable {
     }
     /// `trace` hears the steps of the call, with no text: the login check, the CLI launched, its first
     /// output and its end, so a slow answer can be split into start-up and the model's own time.
-    public func edit(system: String, user: String, settings: Settings, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
+    /// `search` lets Claude Code search the web while it answers a request; no other CLI takes it.
+    public func edit(system: String, user: String, settings: Settings, search: Bool = false, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
         try HarnessPolicy.requireCloud(settings)
         let options = settings.harnessOptions, provider = options.provider
         guard let executable = Self.executable(for: provider, override: options.executable) else { throw VerbError("\(Self.cliName(provider)) is not installed or its executable moved.") }
@@ -211,8 +223,9 @@ public final class HarnessClient: @unchecked Sendable {
             if !Self.recentlyConfirmed("claude:" + executable) {
                 trace?("CLI login check start"); _ = try await claudeAccount(executable, directory); Self.confirm("claude:" + executable); trace?("CLI login check end")
             }
-            let output = try await run(executable, Self.claudeEditArguments(model: options.model, system: system, in: directory), in: directory, input: user, timeout: 100, trace: trace)
+            let output = try await run(executable, Self.claudeEditArguments(model: options.model, system: system, in: directory, search: search), in: directory, input: user, timeout: Self.timeout(search: search), trace: trace)
             let result = try object(output)
+            if search, case let count = Self.searches(in: result), count > 0 { trace?("web search used, \(count) \(count == 1 ? "search" : "searches")") }
             guard result["is_error"] as? Bool != true, result["subtype"] as? String == "success", let text = result["result"] as? String else { throw VerbError("Claude could not complete cleanup. Check model access or your subscription limit. " + (result["result"] as? String ?? "")) }
             return text
         case .codex:
