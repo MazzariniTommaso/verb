@@ -18,7 +18,7 @@ import VerbCore
     func applicationDidFinishLaunching(_ notification: Notification) {
         let arguments = CommandLine.arguments
         // A tool flag without its file would otherwise start a second Verb, keys and microphone included.
-        for flag in ["--render-snapshots", "--probe-fields", "--check-notepad", "--check-welcome", "--check-window", "--measure-frames", "--data-dir"] {
+        for flag in ["--render-snapshots", "--probe-fields", "--check-notepad", "--check-welcome", "--check-window", "--check-overlay", "--measure-frames", "--data-dir"] {
             if let index = arguments.firstIndex(of: flag), index + 1 >= arguments.count || arguments[index + 1].hasPrefix("--") {
                 FileHandle.standardError.write(Data("\(flag) needs a path after it.\n".utf8)); exit(64)
             }
@@ -34,6 +34,9 @@ import VerbCore
         }
         if let index = arguments.firstIndex(of: "--check-window"), index + 1 < arguments.count {
             WindowCheck.run(self, output: URL(fileURLWithPath: arguments[index + 1])); return
+        }
+        if let index = arguments.firstIndex(of: "--check-overlay"), index + 1 < arguments.count {
+            OverlayCheck.run(self, output: URL(fileURLWithPath: arguments[index + 1])); return
         }
         if let index = arguments.firstIndex(of: "--check-welcome"), index + 1 < arguments.count {
             WelcomeCheck.run(self, output: URL(fileURLWithPath: arguments[index + 1])); return
@@ -75,17 +78,7 @@ import VerbCore
             MainActor.assumeIsolated { self?.keepWindowsWithinLimits(); self?.placeOverlayAgain() }
         }
 
-        let panel = OverlayPanel(contentRect: NSRect(x: 0, y: 0, width: Sizing.overlayWidth, height: Sizing.overlayHeight), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true; panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; panel.isMovableByWindowBackground = true
-        // The panel fits around the overlay, whose size depends on what it shows.
-        let host = OverlayHostingView(rootView: OverlayRoot(meter: model.meter) { [weak self] size in DispatchQueue.main.async { self?.fitOverlay(to: size) } }
-            .environmentObject(model).environmentObject(hover))
-        host.hover = hover
-        // The panel is sized and placed only by fitOverlay: left to AppKit it grows from its top edge, off the screen.
-        host.sizingOptions = []
-        panel.contentView = host
-        overlay = panel
+        overlay = makeOverlayPanel(model)
 
         let menuBar = MenuBarController(model: model)
         menuBar.showWindow = { [weak self] in self?.showMainWindow() }
@@ -115,6 +108,20 @@ import VerbCore
         let quiet = arguments.contains("--background") || launchedAtLogin
         if quiet && model.readyForBackground { NSApp.setActivationPolicy(.accessory) } else { showMainWindow() }
         placeOverlayAgain()
+    }
+
+    /// The panel that holds the overlay. It fits around the overlay, whose size depends on what it shows.
+    func makeOverlayPanel(_ model: AppModel) -> OverlayPanel {
+        let panel = OverlayPanel(contentRect: NSRect(x: 0, y: 0, width: Sizing.overlayWidth, height: Sizing.overlayHeight), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true; panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; panel.isMovableByWindowBackground = true
+        let host = OverlayHostingView(rootView: OverlayRoot(meter: model.meter) { [weak self] size in DispatchQueue.main.async { self?.fitOverlay(to: size) } }
+            .environmentObject(model).environmentObject(hover))
+        host.hover = hover
+        // The panel is sized and placed only by fitOverlay: left to AppKit it grows from its top edge, off the screen.
+        host.sizingOptions = []
+        panel.contentView = host
+        return panel
     }
 
     /// The main window from half a laptop's screen, so it tiles beside another app, to the size
@@ -222,7 +229,9 @@ import VerbCore
     /// Bumped whenever the overlay is asked to show, so a fade-out that finishes late never hides a new session.
     private var overlayGeneration = 0
     /// The screen the overlay stands on for the session on show: chosen as it appears and kept until it hides.
-    private var sessionScreen: NSScreen?
+    var sessionScreen: NSScreen?
+    /// What the overlay last said it needs, kept for when it is placed before it says so again.
+    private var overlaySize: CGSize?
     func updateOverlay() {
         guard let model else { return }
         hideTask?.cancel()
@@ -246,7 +255,7 @@ import VerbCore
 
     /// The overlay appears, or goes on showing: on the screen chosen as it first appeared, wherever
     /// the pointer or the window goes meanwhile.
-    private func showOverlay(reduceMotion: Bool) {
+    func showOverlay(reduceMotion: Bool) {
         guard let overlay else { return }
         if sessionScreen == nil || !NSScreen.screens.contains(where: { $0 === sessionScreen }) {
             sessionScreen = chooseScreen()
@@ -278,7 +287,7 @@ import VerbCore
         overlay.level = .floating
         overlay.hasShadow = true
         overlay.isMovableByWindowBackground = false
-        position(overlay, on: screen, size: overlay.frame.size)
+        position(overlay, on: screen, size: overlaySize ?? overlay.frame.size)
     }
     /// The panel's frame for a size: centred above the Dock, always inside the screen (see OverlayScreen.frame).
     private func position(_ overlay: NSPanel, on screen: NSScreen, size: CGSize) {
@@ -323,7 +332,10 @@ import VerbCore
     }
 
     /// Fits the panel around the overlay as its size changes, and puts it back where it belongs if it is anywhere else.
-    func fitOverlay(to size: CGSize) {
+    func fitOverlay(to reported: CGSize) {
+        // Whole points, rounded up: a fraction rounded down would clip the last pixel of the overlay.
+        let size = CGSize(width: reported.width.rounded(.up), height: reported.height.rounded(.up))
+        if size.width >= 1, size.height >= 1 { overlaySize = size }
         guard let overlay, size.width >= 1, size.height >= 1, let screen = sessionScreen ?? overlay.screen else { return }
         let target = OverlayScreen.frame(size: size, visible: screen.visibleFrame), frame = overlay.frame
         guard abs(frame.minX - target.minX) > 0.5 || abs(frame.minY - target.minY) > 0.5 || abs(frame.width - target.width) > 0.5 || abs(frame.height - target.height) > 0.5 else { return }

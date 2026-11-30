@@ -38,11 +38,6 @@ struct OverlayView: View {
     }
 }
 
-struct OverlaySizeKey: PreferenceKey {
-    static let defaultValue = CGSize.zero
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
-}
-
 /// What the panel holds: the overlay, which reports its size so the panel can fit around it.
 struct OverlayRoot: View {
     @EnvironmentObject var model: AppModel
@@ -50,8 +45,7 @@ struct OverlayRoot: View {
     let resized: (CGSize) -> Void
     var body: some View {
         OverlayView(meter: meter)
-            .background(GeometryReader { Color.clear.preference(key: OverlaySizeKey.self, value: $0.size) })
-            .onPreferenceChange(OverlaySizeKey.self) { resized($0) }
+            .onGeometryChange(for: CGSize.self, of: \.size) { resized($0) }
             // It keeps its bottom edge while the panel catches up with its size, and grows upward.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }

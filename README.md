@@ -239,6 +239,7 @@ VERB_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" VERB_NOTARY_PR
 |---|---|
 | `--check-welcome FILE` | Walks the welcome and the tour in an off-screen window: practice sheet focus, gesture ticks, every tour target, persistence. |
 | `--check-window FILE` | Checks the main window's and the notepad's smallest and largest sizes in invisible windows: a size too large or too small comes back within them, and the green button makes them as large as they may be. |
+| `--check-overlay FILE` | Shows every overlay state on every screen in an invisible panel and checks that the panel is as large as the overlay and lies inside the screen. |
 | `--check-notepad FILE` | Checks the floating notepad's window behaviour. Run it with `open -n -g release/Verb.app --args --check-notepad FILE`. |
 | `--measure-frames FILE` | Measures how often the overlay's voice dots are redrawn. Unlock the screen first. |
 | `--probe-fields FILE [--wake]` | Reports what each open app exposes to Accessibility about its focused field. It records flags and sizes, never text. Run it with `open -n -g release/Verb.app --args --probe-fields FILE`. |
