@@ -23,6 +23,7 @@ import VerbCore
     var onCancel: (() -> Void)?
     var onPaste: (() -> Void)?
     var onCopy: (() -> Void)?
+    var onUndo: (() -> Void)?
     var onNotepad: (() -> Void)?
     /// The hands-free key: starts a dictation, or finishes the one under way.
     var onToggle: (() -> Void)?
@@ -107,6 +108,7 @@ import VerbCore
         case 4: if pressed { onCopy?() }
         case 5: if pressed { onNotepad?() }
         case 6: if pressed { onToggle?() }
+        case 8: if pressed { onUndo?() }
         case 100...: if pressed { onTransform?(Int(id - 100)) }
         default: break
         }
@@ -124,7 +126,7 @@ import VerbCore
             let status = RegisterEventHotKey(code, Self.carbon(binding.modifiers), EventHotKeyID(signature: 0x56455242, id: id), GetApplicationEventTarget(), 0, &reference)
             if status == noErr, let reference { refs.append(reference) } else { taken.append(binding.label) }
         }
-        add(keys.dictation, id: 1); add(keys.voiceEdit, id: 2); add(keys.ask, id: 7); add(keys.pasteLast, id: 3); add(keys.copyLast, id: 4); add(keys.notepad, id: 5); add(keys.handsFree, id: 6)
+        add(keys.dictation, id: 1); add(keys.voiceEdit, id: 2); add(keys.ask, id: 7); add(keys.pasteLast, id: 3); add(keys.copyLast, id: 4); add(keys.notepad, id: 5); add(keys.handsFree, id: 6); add(keys.undoLast, id: 8)
         for (index, binding) in transforms.enumerated() { add(binding, id: UInt32(100 + index)) }
         installTap()
         // The others still work; the first one taken is named.

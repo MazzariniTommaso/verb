@@ -179,6 +179,9 @@ enum Italian {
         "Dictation is disabled in this sensitive field.": "La dettatura è disattivata in questo campo protetto.",
         "Select some text first.": "Seleziona prima del testo.",
         "Ask your new question.": "Fai la tua nuova domanda.",
+        "Nothing to undo: the text changed after the paste.": "Niente da annullare: il testo è cambiato dopo l’incolla.",
+        "Couldn’t take the text out. Press ⌘Z in the app.": "Non sono riuscito a toglierlo. Premi ⌘Z nell’app.",
+        "Paste undone": "Incolla annullata",
         "Choose a writing model in Models first.": "Prima scegli un modello di scrittura in Modelli.",
         "For a new voice edit, select the original text and record your instruction again.": "Per una nuova modifica a voce, seleziona il testo originale e registra di nuovo l'istruzione.",
         // Engine and core errors

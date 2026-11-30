@@ -54,6 +54,27 @@ extension AppModel {
         return nil
     }
 
+    /// The undo keys: the text Verb just pasted comes out again, if it is still right before the
+    /// cursor. The dictation stays in History.
+    func undoPaste() {
+        guard !busy else { return }
+        let now = TextTarget.capture(details: false)
+        guard let paste = lastPaste, let element = now?.element, let cursor = now?.range,
+              lastPasteVerdict(of: now, window: LastPaste.undoWindow) == .ready else { hint("Nothing to undo: the text changed after the paste."); return }
+        let length = LastPaste.length(of: paste.text), start = cursor.location - length
+        // Selected by its range, then replaced by nothing; an app that says yes without doing it is found out below.
+        guard setRange(CFRange(location: start, length: length), of: element),
+              AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, "" as CFString) == .success,
+              let after = TextTarget.selectedRange(element), after.location == start, after.length == 0,
+              FieldContext.text(element, CFRange(location: start, length: length)) != paste.text else {
+            _ = setRange(cursor, of: element)
+            hint("Couldn’t take the text out. Press ⌘Z in the app."); return
+        }
+        lastPaste = nil
+        status = "Paste undone"; outcome = .none
+        Announcer.say(lang("Paste undone", "Incolla annullata"))
+    }
+
     private func setRange(_ range: CFRange, of element: AXUIElement) -> Bool {
         var range = range
         guard let value = AXValueCreate(.cfRange, &range) else { return false }

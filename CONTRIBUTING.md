@@ -29,7 +29,7 @@ These are what make Verb trustworthy. A change that breaks one of them won't be 
 ```sh
 bash scripts/build.sh            # release/Verb.app
 open release/Verb.app
-swift test                       # 292 tests
+swift test                       # 308 tests
 ```
 
 - `scripts/build.sh` refuses to run while Verb is open. Quit it first with `osascript -e 'tell application id "app.verb.dictation" to quit'`.

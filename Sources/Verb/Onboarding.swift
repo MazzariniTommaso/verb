@@ -980,6 +980,7 @@ struct KeyLegend: View {
             row(t("Ask or do", "Chiedi o fai"), t("hold, ask or say what to write; the answer comes in the overlay", "tieni premuto, chiedi o di’ cosa scrivere; la risposta arriva nella capsula"), keys.ask.map { $0.parts.map(t.keys) })
             row(t("Paste the last dictation", "Incolla l’ultima dettatura"), nil, keys.pasteLast.map { $0.parts.map(t.keys) })
             row(t("Copy the last dictation", "Copia l’ultima dettatura"), nil, keys.copyLast.map { $0.parts.map(t.keys) })
+            row(t("Undo the last paste", "Annulla l’ultima incolla"), t("within a minute", "entro un minuto"), keys.undoLast.map { $0.parts.map(t.keys) })
             row(t("Notepad", "Blocco note"), t("over any app", "sopra qualsiasi app"), keys.notepad.map { $0.parts.map(t.keys) })
             if let first = model.library.transforms.first {
                 row(t("Transform the selection", "Trasforma la selezione"), "“\(first.name)”" + (model.library.transforms.count > 1 ? t(" and the others", " e le altre") : ""), first.keys.map { $0.parts.map(t.keys) })

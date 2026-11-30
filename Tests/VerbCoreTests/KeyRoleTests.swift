@@ -87,4 +87,16 @@ final class LastPasteTests: XCTestCase {
         XCTAssertEqual(LastPaste.length(of: "è ok"), 4)
         XCTAssertEqual(LastPaste.length(of: "ok 👍"), 5, "An emoji is two units")
     }
+
+    func testTheUndoKeysAreFreeAndKeptWhenSettingsAreOlder() throws {
+        XCTAssertEqual(KeyBindings().undoLast, .controlCommandZ)
+        XCTAssertNil(KeyBinding.controlCommandZ.problem(hold: false))
+        XCTAssertTrue(KeyBinding.controlCommandZ.knownUsers.isEmpty)
+        XCTAssertTrue(KeyTarget.actions.allSatisfy { $0 == .undoLast || KeyBindings()[$0]?.sameKeys(as: .controlCommandZ) != true }, "No other action has them")
+        XCTAssertFalse(KeyTarget.undoLast.hold)
+        var keys = KeyBindings(); keys.undoLast = nil
+        XCTAssertNil(try JSONDecoder().decode(KeyBindings.self, from: JSONEncoder().encode(keys)).undoLast, "No keys on purpose is remembered")
+        let older = try JSONDecoder().decode(KeyBindings.self, from: Data(#"{"dictation":{"label":"fn","modifiers":16}}"#.utf8))
+        XCTAssertEqual(older.undoLast, .controlCommandZ, "Settings written before it get the standard keys")
+    }
 }

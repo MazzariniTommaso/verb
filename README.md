@@ -41,7 +41,7 @@ Why it's worth a look if you write software:
 - **Code by voice.** In editors and terminals Verb reads the open project: “user id” becomes `userId`, “app model dot swift” becomes `AppModel.swift`, and in a terminal “tag index dot ts” becomes `@src/index.ts` for Claude Code.
 - **Ask, not only dictate.** Hold **⌥⌘** and ask: the writing model answers in the overlay's box, and the next question follows on from the last, for ten minutes after the box closes. The same keys take any request: Verb writes the reply you describe where the cursor is, or does it on the Mac (opens an app or a site, finds a file, adds a word to the dictionary).
 - **Nothing gets lost.** The raw transcript is saved before any rewriting, the clipboard is always given back, and a cancelled dictation can be restored for eight seconds. One of 15 seconds or more then stays in History, ready to retry.
-- **Readable codebase.** A pure-Swift core and engine with 292 tests, native SwiftUI and AppKit, a snapshot renderer for every screen, and scripted UI checks.
+- **Readable codebase.** A pure-Swift core and engine with 308 tests, native SwiftUI and AppKit, a snapshot renderer for every screen, and scripted UI checks.
 
 ## Contents
 
@@ -138,6 +138,7 @@ Bundled weights survive later rebuilds. `VERB_BUILD_DIR` moves the build cache.
 
 **Editing**
 - **Voice edit.** Select text, hold **⌃⌥** and say “make it shorter” or “traduci in inglese”. It works in editors that hide their selection from Accessibility. With nothing selected, it edits the dictation you made in the last 30 seconds, if the same field still holds it right before the cursor: Verb selects it through Accessibility, then the edit goes on as usual. Otherwise the overlay says to select some text first.
+- **Undo a paste.** **⌃⌘Z** takes out the text Verb pasted in the last minute, if the same field still holds exactly that text right before the cursor. If anything changed after the paste, the overlay says so and nothing is touched. The dictation stays in History.
 - **Ask.** Hold **⌥⌘** and ask a question: the box opens as you speak, and the answer comes word by word. Return inserts it where you were or copies it, Escape closes it; while the box is open, and for ten minutes after it closes, holding ⌥⌘ again asks a question that follows on from the ones before; say “nuova domanda” or “new question” first to start over. The last answers are kept in memory only, never on disk beyond History. With text selected, ⌥⌘ takes it as what the request is about (“riassumi questo”, “what does this mean”), up to 3,000 words with the writing model on this Mac and 12,000 with a server or a subscription, and sends it to whichever writing model you chose; the answer stays in the box and never replaces the selection. ⌥⌘ takes every request: “Rispondi che giovedì alle quattro va bene” writes the reply where the cursor is, in that place's style, and a question is answered in the same box. With a writing model on this Mac, the request also reads the text near the cursor and in the window, so a reply knows what it answers; a server never gets it. Answers go to History.
 - **Actions by voice**, done on the Mac without a model: “apri Slack”, “vai su repubblica.it”, “cerca il file preventivo Rossi” (Spotlight, the files in the box), “cerca su Google…”, “nuova nota”, “registra la riunione”, “termina la riunione”. Nothing runs scripts or touches other apps' data.
 - **Transforms** are saved prompts on **⌃⌥1–9**, with any number of extra ones in the menu bar. A voice edit or a transform takes up to 3,000 words with the writing model on this Mac and 12,000 with a server or a subscription, and the model gets room for an answer as long as the text.
@@ -206,7 +207,7 @@ Start reading here:
 
 ```sh
 bash scripts/build.sh                    # release/Verb.app, signed ad hoc
-swift test                               # 292 tests: VerbCoreTests and VerbEngineTests
+swift test                               # 308 tests: VerbCoreTests and VerbEngineTests
 swift build -c release --product verb-check
 bash scripts/package.sh                  # release/Verb.dmg to share, about 10 MB
 ```
@@ -377,6 +378,7 @@ Everything lives in `~/Library/Application Support/Verb/`. The folder, and every
 | Run a transform on the selection | **⌃⌥1** … **⌃⌥9** |
 | Paste the last dictation | **⌃⌘V** |
 | Copy the last dictation | **⌃⌘C** |
+| Undo the last paste | **⌃⌘Z**: takes out the text Verb pasted in the last minute, if it is still right before the cursor in the same field |
 | Open or close the notepad | **⌃⌥N** |
 | Hands-free with one press | none until you choose keys in Settings → Keyboard |
 | Go to a page of the window | **⌘1** … **⌘8** |

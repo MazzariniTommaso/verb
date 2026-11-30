@@ -583,6 +583,7 @@ struct SheetWriting: Equatable {
         hotkeys.onUp = { [weak self] in self?.shortcutUp() }
         hotkeys.onHandsFree = { [weak self] in self?.holdToHandsFree() }
         hotkeys.onCopy = { [weak self] in self?.copyLast() }
+        hotkeys.onUndo = { [weak self] in self?.undoPaste() }
         hotkeys.onNotepad = { [weak self] in self?.abandonUnspokenVoiceEdit(); self?.toggleNotepad?() }
         hotkeys.onToggle = { [weak self] in self?.toggle() }
         hotkeys.isHandsFreeActive = { [weak self] in guard let self else { return false }; return self.handsFree && (self.phase == .recording || self.phase == .authorizing) }
