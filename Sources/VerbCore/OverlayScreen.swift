@@ -13,4 +13,14 @@ public enum OverlayScreen {
         }
         return screens.firstIndex { $0.contains(pointer) }
     }
+
+    /// The overlay's frame on a screen's visible area: centred, `gap` above its bottom edge, and
+    /// never outside it by less than `margin`, whatever the size asked for.
+    public static func frame(size: CGSize, visible: CGRect, gap: CGFloat = 38, margin: CGFloat = 8) -> CGRect {
+        let room = visible.insetBy(dx: margin, dy: margin)
+        let width = min(size.width, room.width), height = min(size.height, room.height)
+        let x = min(max((visible.midX - width / 2).rounded(), room.minX), room.maxX - width)
+        let y = min(max(visible.minY + gap, room.minY), room.maxY - height)
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
 }

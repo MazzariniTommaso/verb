@@ -88,4 +88,28 @@ final class OverlayScreenTests: XCTestCase {
         XCTAssertNil(OverlayScreen.index(window: nil, pointer: CGPoint(x: -5000, y: 0), screens: screens))
         XCTAssertNil(OverlayScreen.index(window: nil, pointer: .zero, screens: []))
     }
+
+    func testTheOverlayFrameStaysInsideTheVisibleScreen() {
+        let size = CGSize(width: 440, height: 253)
+        let mac = CGRect(x: 0, y: 95, width: 1512, height: 850)
+        // Centred, above the Dock by the gap.
+        XCTAssertEqual(OverlayScreen.frame(size: size, visible: mac), CGRect(x: 536, y: 133, width: 440, height: 253))
+        // A screen stacked above, left or below another, whose origin is not zero.
+        for visible in [CGRect(x: 0, y: 982, width: 1920, height: 1055), CGRect(x: -1920, y: 0, width: 1920, height: 1055), CGRect(x: 100, y: -1080, width: 1920, height: 1040)] {
+            let frame = OverlayScreen.frame(size: size, visible: visible)
+            XCTAssertEqual(frame.midX, visible.midX, accuracy: 0.5)
+            XCTAssertEqual(frame.minY, visible.minY + 38)
+            XCTAssertTrue(visible.insetBy(dx: 8, dy: 8).contains(frame))
+        }
+        // Too tall for the room: shrunk to fit.
+        let short = CGRect(x: 0, y: 0, width: 1000, height: 200)
+        let tall = OverlayScreen.frame(size: size, visible: short)
+        XCTAssertTrue(short.insetBy(dx: 8, dy: 8).contains(tall))
+        XCTAssertEqual(tall.height, 184)
+        // Wider than the screen: capped.
+        let narrow = CGRect(x: 0, y: 0, width: 300, height: 800)
+        let wide = OverlayScreen.frame(size: size, visible: narrow)
+        XCTAssertTrue(narrow.insetBy(dx: 8, dy: 8).contains(wide))
+        XCTAssertEqual(wide.width, 284)
+    }
 }

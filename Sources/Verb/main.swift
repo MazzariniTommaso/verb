@@ -82,6 +82,8 @@ import VerbCore
         let host = OverlayHostingView(rootView: OverlayRoot(meter: model.meter) { [weak self] size in DispatchQueue.main.async { self?.fitOverlay(to: size) } }
             .environmentObject(model).environmentObject(hover))
         host.hover = hover
+        // The panel is sized and placed only by fitOverlay: left to AppKit it grows from its top edge, off the screen.
+        host.sizingOptions = []
         panel.contentView = host
         overlay = panel
 
@@ -278,9 +280,9 @@ import VerbCore
         overlay.isMovableByWindowBackground = false
         position(overlay, on: screen, size: overlay.frame.size)
     }
-    /// The panel's frame for a size: it keeps its bottom edge and its centre.
+    /// The panel's frame for a size: centred above the Dock, always inside the screen (see OverlayScreen.frame).
     private func position(_ overlay: NSPanel, on screen: NSScreen, size: CGSize) {
-        overlay.setFrame(NSRect(x: (screen.visibleFrame.midX - size.width / 2).rounded(), y: screen.visibleFrame.minY + 38, width: size.width, height: size.height), display: true)
+        overlay.setFrame(OverlayScreen.frame(size: size, visible: screen.visibleFrame), display: true)
         overlay.invalidateShadow()
     }
     /// A display came or went: the overlay goes where it now belongs.
@@ -320,12 +322,12 @@ import VerbCore
         }
     }
 
-    /// Fits the panel around the overlay as its size changes, keeping its bottom edge and its centre.
+    /// Fits the panel around the overlay as its size changes, and puts it back where it belongs if it is anywhere else.
     func fitOverlay(to size: CGSize) {
-        guard let overlay, size.width >= 1, size.height >= 1 else { return }
-        let frame = overlay.frame
-        guard abs(frame.width - size.width) > 0.5 || abs(frame.height - size.height) > 0.5 else { return }
-        if let screen = sessionScreen ?? overlay.screen { position(overlay, on: screen, size: size) }
+        guard let overlay, size.width >= 1, size.height >= 1, let screen = sessionScreen ?? overlay.screen else { return }
+        let target = OverlayScreen.frame(size: size, visible: screen.visibleFrame), frame = overlay.frame
+        guard abs(frame.minX - target.minX) > 0.5 || abs(frame.minY - target.minY) > 0.5 || abs(frame.width - target.width) > 0.5 || abs(frame.height - target.height) > 0.5 else { return }
+        position(overlay, on: screen, size: size)
     }
 
     /// The notepad over the other apps. ⌃⌥N opens it where it was left, brings it back from the
