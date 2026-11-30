@@ -257,8 +257,11 @@ struct SheetWriting: Equatable {
     var learner: Task<Void, Never>?
     /// The answer to a request, or what an action found, in the box over the overlay.
     @Published var answer: AnswerCard?
-    /// The questions and answers while the box stays open, so the next question follows on.
+    /// The questions and answers while the box stays open, as the box shows them.
     var conversation: [Assistant.Turn] = []
+    /// What a request goes on from: the last answers, kept for ten minutes after the box closes. In memory only.
+    var memory = Assistant.Memory()
+    var memoryTask: Task<Void, Never>?
     /// An app for calls started using the microphone: a notification offers to record it.
     var meetingOffer: String?
     /// The call being recorded seems over: a notification asks whether to stop.
@@ -906,7 +909,7 @@ struct SheetWriting: Equatable {
         }
         StartLog.down(mode)
         // Only what starting needs; the title and the text before the cursor are read once the microphone runs.
-        let target = TextTarget.capture(includeSelection: mode == .command, details: false)
+        let target = TextTarget.capture(includeSelection: mode != .dictation, details: false)
         let verdict = target.map { "\($0.verdict)" } ?? "none", role = target?.role ?? "none", app = target?.bundleID ?? "none"
         StartLog.mark("capture", "app \(app), role \(role), verdict \(verdict), unanswered \(target?.unanswered ?? false)")
         // The overlay stands on the screen of the window being written in, whatever comes of this press.
@@ -916,9 +919,7 @@ struct SheetWriting: Equatable {
             // The edit keys only edit: with nothing selected, or nowhere to edit, they say so before the microphone opens.
             // Editors such as VS Code and Sublime Text don't show their selection to Accessibility:
             // it is then read by copying it, once the keys are up (see run).
-            let selection = KeyRole.selection(text: target?.selection ?? "", cursorOnly: target?.range.map { $0.length == 0 } ?? false,
-                                              canEdit: target != nil && target?.verdict != InsertionPolicy.Verdict.none || ownEditor != nil)
-            guard KeyRole.action(for: mode, selection: selection) == .edit else { hint("Select some text first."); return }
+            guard KeyRole.action(for: mode, selection: selectionKind(of: target)) == .edit else { hint("Select some text first."); return }
             let most = RewriteBudget.maxWords(settings.cleanupProvider)
             if let text = target?.selection, text.split(whereSeparator: \.isWhitespace).count > most { hint("Select at most \(most) words for a voice edit."); return }
             guard settings.cleanupProvider != .off else { hint("Choose a writing model in Models first."); notify("Enable a writing model in Models to use voice editing."); return }
@@ -928,7 +929,7 @@ struct SheetWriting: Equatable {
         learner?.cancel(); learner = nil; pendingSuggestion = nil
         // The request keys with the box still open: the new question follows on from the last ones.
         let followUp = mode == .ask && answer != nil
-        if answer != nil, !followUp { answer = nil; answerTarget = nil; answerArmed = false; conversation = [] }
+        if answer != nil, !followUp { answer = nil; answerTarget = nil; answerArmed = false; boxClosed() }
         heldKeys = mode == .dictation ? settings.keyOptions.dictation : mode == .command ? settings.keyOptions.voiceEdit : settings.keyOptions.ask
         meetingOffer = nil
         sessionSite = nil
@@ -1288,7 +1289,7 @@ struct SheetWriting: Equatable {
                 let exactSnippet = snippets.first { TextRules.canonical($0.trigger) == TextRules.canonical(corrected) }
                 var usedSnippets: [Snippet] = exactSnippet.map { [$0] } ?? []
                 if record.mode == .ask {
-                    try await ask(corrected, record: &record, target: target, settings: snapshot, library: words, started: started)
+                    try await ask(corrected, record: &record, target: target, selected: selectedText, settings: snapshot, library: words, started: started)
                     return
                 }
                 if record.mode == .command {

@@ -8,9 +8,16 @@ import VerbEngine
 // for where the cursor is, or answers in the box.
 
 extension AppModel {
-    func ask(_ request: String, record: inout DictationRecord, target: TextTarget?, settings snapshot: Settings, library words: Library, started: Date) async throws {
-        record.rawText = request
+    func ask(_ spoken: String, record: inout DictationRecord, target: TextTarget?, selected: String?, settings snapshot: Settings, library words: Library, started: Date) async throws {
+        record.rawText = spoken
         rewrite = .ask
+        // "Nuova domanda" starts the conversation over; what follows it is the request.
+        var request = spoken
+        if let rest = Assistant.afterNewQuestion(spoken) {
+            memory.turns = []; conversation = []
+            guard !rest.isEmpty else { try discard(record); status = "Ask your new question."; outcome = .hint; return }
+            request = rest
+        }
         func done(_ text: String, delivery: String, outcome result: Outcome, status message: String) throws {
             record.text = text; record.status = .completed; record.delivery = delivery; record.processingSeconds = Date().timeIntervalSince(started)
             status = message; outcome = result
@@ -74,15 +81,28 @@ extension AppModel {
             return
         case .ask: break
         }
-        try await answerWithModel(request, record: &record, target: target, settings: snapshot, library: words, started: started)
+        try await answerWithModel(request, record: &record, target: target, selected: selected, settings: snapshot, library: words, started: started)
+    }
+
+    /// What is selected where the keys went down, as the edit keys read it.
+    func selectionKind(of target: TextTarget?) -> KeyRole.Selection {
+        KeyRole.selection(text: target?.selection ?? "", cursorOnly: target?.range.map { $0.length == 0 } ?? false,
+                          canEdit: target != nil && target?.verdict != InsertionPolicy.Verdict.none || ownEditor != nil)
     }
 
     /// A question or a text to write, for the writing model. A text to write goes where the
     /// cursor is, as a dictation does; an answer appears in the card as it comes.
-    private func answerWithModel(_ request: String, record: inout DictationRecord, target: TextTarget?, settings snapshot: Settings, library words: Library, started: Date) async throws {
+    private func answerWithModel(_ request: String, record: inout DictationRecord, target: TextTarget?, selected: String?, settings snapshot: Settings, library words: Library, started: Date) async throws {
         guard snapshot.cleanupProvider != .off else { record.status = .failed; try? discard(record); status = "Choose a writing model in Models to ask Verb."; outcome = .hint; return }
         let site = sessionSite
-        let field = target.map { $0.verdict != .none && !$0.secure } ?? false
+        // What is selected is the subject of the request, read as the edit keys read it, by copying it where an app hides it.
+        // It goes to any writer: choosing the keys with text selected is the choice to send it. It stays out of History.
+        var selection = selected ?? ""
+        if selection.isEmpty, let target, selectionKind(of: target) == .unknown { selection = try await inserter.copySelection(for: target) ?? "" }
+        let selectionWords = selection.split(whereSeparator: \.isWhitespace).count
+        if selectionWords > 0 { RunLog.mark(record.id, "selection read", "\(selectionWords) words") }
+        // The answer never replaces a selection: it stays in the box, to copy.
+        let field = (target.map { $0.verdict != .none && !$0.secure } ?? false) && selectionWords == 0
         let draft = Assistant.isDraft(request) && field && snapshot.autoInsert
         // What is on screen stays on this Mac: only a model on this Mac reads it.
         let local = snapshot.writingStaysOnMac
@@ -91,10 +111,10 @@ extension AppModel {
         let choice = snapshot.styleChoice(for: record.bundleID, site: site)
         let style = choice.style == .custom ? snapshot.stylePrompt(for: record.bundleID, site: site) : choice.style == .verbatim ? nil : choice.style.detail
         let place = target.map { site?.name ?? $0.appName }
-        // A question asked with the box still open follows on from the ones before it.
-        let earlier = conversation
-        let system = Assistant.systemPrompt(personal: snapshot.personalInstructions, place: draft ? place : nil, style: draft ? style : nil, hasContext: near != nil || screen != nil, conversation: !earlier.isEmpty)
-        let user = Assistant.userMessage(request: request, near: near, screen: screen, earlier: earlier)
+        // A question asked with the box open, or soon after it closed, follows on from the ones before it.
+        let earlier = memory.earlier(boxOpen: answer != nil, now: Date())
+        let system = Assistant.systemPrompt(personal: snapshot.personalInstructions, place: draft ? place : nil, style: draft ? style : nil, hasContext: near != nil || screen != nil, conversation: !earlier.isEmpty, hasSelection: selectionWords > 0)
+        let user = Assistant.userMessage(request: request, near: near, screen: screen, earlier: earlier, selection: selection, selectionLimit: RewriteBudget.maxWords(snapshot.cleanupProvider))
         setPhase(.polishing)
         RunLog.mark(record.id, "writing model start", snapshot.writerDescription)
         if snapshot.cleanupProvider == .local { try await writer.start() }
@@ -122,7 +142,8 @@ extension AppModel {
         RunLog.mark(record.id, "writing model end", "answered")
         try Task.checkCancellation()
         if answer?.id == card { answer?.text = text; answer?.streaming = false; answerArmed = cardKeys.mayArm }
-        conversation.append(Assistant.Turn(question: request, answer: text))
+        let turn = Assistant.Turn(question: request, answer: text)
+        conversation.append(turn); memory.add(turn)
         latestText = text; latestOriginal = request
         record.text = text; record.status = .completed; record.delivery = "Answered"; record.processingSeconds = Date().timeIntervalSince(started)
         status = "Answered"; outcome = .delivered
@@ -177,7 +198,19 @@ extension AppModel {
         copy(card.files.isEmpty ? RichText.plain(fromMarkdown: card.text) : card.files.map(\.path).joined(separator: "\n"))
         closeAnswer()
     }
-    func closeAnswer() { answer = nil; answerTarget = nil; answerArmed = false; conversation = []; flashOutcome?() }
+    func closeAnswer() { answer = nil; answerTarget = nil; answerArmed = false; boxClosed(); flashOutcome?() }
+    /// The box is gone: what it said stays in memory for ten minutes, then goes.
+    func boxClosed() {
+        guard !conversation.isEmpty else { return }
+        conversation = []
+        let closed = Date(); memory.closedAt = closed
+        memoryTask?.cancel()
+        memoryTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Assistant.Memory.lasts + 1) * 1_000_000_000)
+            guard let self, !Task.isCancelled, self.answer == nil, self.memory.closedAt == closed else { return }
+            self.memory = Assistant.Memory()
+        }
+    }
 
     // MARK: Calls
 
