@@ -31,6 +31,7 @@ python3 scripts/fetch-speech-benchmark.py                    # the multilingual 
 .build/release/verb-check microphone [DEVICE_UID|system] [SECONDS]        # a microphone opened as Verb does; asks for microphone access
 .build/release/verb-check ahead MODEL_ROOT AUDIO [MODEL]                   # part-by-part transcription against the whole: must give the same text
 .build/release/verb-check ask TEXT                                         # a request, as the edit keys take it with nothing selected; needs Verb's Ollama
+/usr/bin/log stream --predicate 'subsystem == "app.verb.dictation" AND (category == "start" OR category == "run")'   # the start (keys down to first sound) and the end (keys up to paste), in ms; never any text
 osascript -e 'tell application id "app.verb.dictation" to quit'   # before rebuilding the bundle
 ```
 
@@ -89,6 +90,7 @@ osascript -e 'tell application id "app.verb.dictation" to quit'   # before rebui
 - **Accessibility calls into Verb's own process work.** The notepad and the practice sheet rely on them: a dictation goes straight to the focused `NoteEditing` view instead of through `⌘V`.
 - **Don't read the microphone through AVAudioEngine.** Its input opens the system's default input together with the default output, which switches Bluetooth headphones to call quality, and after a change of device it reports the previous format. The Objective-C exceptions it then raises are swallowed by AppKit inside a Swift task and crash the app later, at an unrelated click. Use `MicrophoneInput`.
 - **`verb-check microphone` needs microphone access** for whatever runs it, so macOS asks once. Watch Core Audio at the same time with `/usr/bin/log stream --level debug --predicate 'process == "verb-check"'`: in zsh, a bare `log` is a builtin.
+- **A dictation's end is logged too** (`RunLog`, category `run`): milliseconds since the keys went up for the recording, the transcription (model, audio length), the rules, the writing model, the guard, the paste, and the end. A dictation that fails logs its phase, the kind of error and what its recording was like (length, samples, peak, voiced share), never text.
 - **A dictation's start is logged step by step** (`StartLog`, category `start`): `/usr/bin/log stream --predicate 'subsystem == "app.verb.dictation" AND category == "start"'`. Only numbers, bundle identifiers, roles and verdicts go in it, never text, titles or addresses. `begin` reads only what starting needs (`TextTarget.capture(details: false)`); the title, the text before the cursor and the site are read once the microphone runs.
 - **`swift test` runs both test bundles.** Engine tests use fixtures and need no models or network.
 - **ImageRenderer draws no AppKit-backed views**: buttons with Verb's styles, scroll views, text editors come out as a yellow placeholder. Render those screens with the snapshot renderer's `save`, which captures a window, not `draw`.

@@ -571,7 +571,7 @@ struct SheetWriting: Equatable {
         }
         // The microphone opens as the dictation keys go down, so the first word is heard.
         // Any other app is asked as the keys go down, while the dictation is still to start.
-        hotkeys.onPending = { [weak self] mode in StartLog.pending(); self?.prepareMicrophone(mode); if let front = NSWorkspace.shared.frontmostApplication { FieldReach.wake(front) } }
+        hotkeys.onPending = { [weak self] mode in StartLog.pending(mode); self?.prepareMicrophone(mode); if let front = NSWorkspace.shared.frontmostApplication { FieldReach.wake(front) } }
         hotkeys.onAbandon = { [weak self] in self?.recorder.release(); self?.preparedPosition = nil }
         hotkeys.onOtherKey = { [weak self] in self?.abandonUnspoken() }
         hotkeys.onDown = { [weak self] mode in self?.shortcutDown(mode) }
@@ -904,7 +904,7 @@ struct SheetWriting: Equatable {
                 notify(error.localizedDescription); return
             }
         }
-        StartLog.down()
+        StartLog.down(mode)
         // Only what starting needs; the title and the text before the cursor are read once the microphone runs.
         let target = TextTarget.capture(includeSelection: mode == .command, details: false)
         let verdict = target.map { "\($0.verdict)" } ?? "none", role = target?.role ?? "none", app = target?.bundleID ?? "none"
@@ -1009,6 +1009,7 @@ struct SheetWriting: Equatable {
     /// the end of the last word is still on its way when the keys come up.
     func finish(tail: Bool = true) {
         guard phase == .recording, !finishing, activeRecord != nil, let id = operation else { return }
+        if let record = activeRecord { RunLog.keyUp(record.id) }
         timer?.invalidate(); timer = nil; stopLivePreview()
         guard tail else { completeRecording(id); return }
         finishing = true
@@ -1024,17 +1025,18 @@ struct SheetWriting: Equatable {
         do {
             let result = recorder.stop(); record.duration = result.duration; record.voiced = result.voiced; record.handsFree = handsFree ? true : nil
             recordingProblem = result.problem
+            RunLog.recorded(record.id, duration: result.duration, peak: result.peak, voiced: result.voiced)
             if let silent = silentMicrophone {
-                try discard(record); status = silent; outcome = .failed; notify(silent); resetRecording(); return
+                RunLog.dropped(record.id, "the microphone sent no sound"); try discard(record); status = silent; outcome = .failed; notify(silent); resetRecording(); return
             }
             // A second or more of perfect silence: the microphone is muted or not the one you speak into.
             if result.duration >= 1, result.peak < 0.0005 {
-                try discard(record); status = (recorder.inputName.isEmpty ? "The microphone" : recorder.inputName) + " heard nothing. Check the microphone in Settings."
+                RunLog.dropped(record.id, "a second or more of silence"); try discard(record); status = (recorder.inputName.isEmpty ? "The microphone" : recorder.inputName) + " heard nothing. Check the microphone in Settings."
                 outcome = .hint; resetRecording(); return
             }
             // Nothing to hear: a moment's press, or quieter than −60 dBFS. Anything louder goes to
             // the speech engine, so a whisper or a quick “Sì” is written down.
-            if result.duration < 0.25 || result.peak < 0.001 { try discard(record); status = "No speech detected"; outcome = .empty; resetRecording(); return }
+            if result.duration < 0.25 || result.peak < 0.001 { RunLog.dropped(record.id, "too short or too quiet"); try discard(record); status = "No speech detected"; outcome = .empty; resetRecording(); return }
             activeRecord = record
             let pending = PendingRun(record: record, target: activeTarget, selectedText: activeTarget?.selection, session: captureSession(for: record), pastesAtTarget: pastesAtTarget)
             submit(pending)
@@ -1044,6 +1046,7 @@ struct SheetWriting: Equatable {
         } catch { captureFailed(error) }
     }
     private func captureFailed(_ error: Error) {
+        if let id = activeRecord?.id { RunLog.failed(id, phase: "ending the recording", error: error) }
         _ = recorder.stop()
         if var record = activeRecord {
             record.status = .failed; record.error = error.localizedDescription
@@ -1205,13 +1208,17 @@ struct SheetWriting: Equatable {
             var record = initial
             let started = Date()
             var editedSelection: String?, copiedSelection: String?
-            defer { ended(id); reloadHistory() }
+            // Where it was when it failed, for the log.
+            var stage = "opening the recording"
+            defer { RunLog.done(id, "\(outcome)"); ended(id); reloadHistory() }
             do {
+                RunLog.mark(id, "writing began", "queue \(waiting.count) behind")
                 record.status = .processing
                 record.engine = snapshot.speechProvider == .onDevice ? snapshot.localModel : snapshot.speechModel
                 if snapshot.retention != .none { try store.save(record) }
                 guard let name = record.audioName, let url = paths.audioURL(name), FileManager.default.fileExists(atPath: url.path) else { throw VerbError("The recording is no longer available.") }
                 let result: SpeechResult
+                stage = "transcribing"
                 if let heardAlready { result = SpeechResult(text: heardAlready, language: record.language, seconds: 0) }
                 else if snapshot.speechProvider == .onDevice {
                     // What was written down while it recorded is kept; only the rest is read now.
@@ -1222,6 +1229,8 @@ struct SheetWriting: Equatable {
                 }
                 else { result = try await client.transcribe(url: url, settings: snapshot, key: Secrets.read("speech"), vocabulary: words.vocabulary) }
                 try Task.checkCancellation()
+                RunLog.mark(id, "transcribed", "\(snapshot.speechProvider == .onDevice ? snapshot.localModel : snapshot.speechModel), audio \(String(format: "%.1f", record.duration)) s, speech took \(Int(result.seconds * 1000)) ms")
+                stage = "rules"
                 // The phrases that started and ended the dictation are commands, not words to keep.
                 let phrases = snapshot.voiceOptions.phrases(vocabulary: words.vocabulary)
                 let startedByVoice = record.startedByVoice == true
@@ -1309,6 +1318,8 @@ struct SheetWriting: Equatable {
                     let missing = snapshot.cleanupProvider == .local && (!writer.available || (!writerModels.isEmpty && !writerModels.contains(snapshot.cleanupModel)))
                     if useModel && snapshot.cleanupProvider != .off && style != .verbatim && !resting && !missing {
                         setPhase(.polishing)
+                        stage = "writing model"
+                        RunLog.mark(id, "writing model start", "\(snapshot.cleanupProvider), \(snapshot.cleanupModel)")
                         // The names read from the field stay on this Mac: a remote model gets your dictionary only.
                         // Only the entries this text needs: a shorter prompt, read sooner.
                         let text = protected.text, vocabulary = VocabularyMatch.relevant(snapshot.writingStaysOnMac ? hints : words.vocabulary, to: text)
@@ -1322,13 +1333,16 @@ struct SheetWriting: Equatable {
                         let answer = await withTaskCancellationHandler { await wait.wait(for: polish, seconds: snapshot.cleanupProvider.deadline(words: text.split(whereSeparator: \.isWhitespace).count)) }
                                                                      onCancel: { polish.cancel(); Task { @MainActor in wait.end() } }
                         if answer == nil { polish.cancel() }
+                        RunLog.mark(id, "writing model end", answer == nil ? "too slow or skipped" : "answered")
                         try Task.checkCancellation()
                         do {
                             guard let answer else { throw CancellationError() }
                             output = try answer.get()
                             _ = try protected.restore(output)
                             // A clean-up that changed a number, a name or a "not", or answered instead, gives way to the words as said.
-                            if let finding = CleanupGuard.check(said: protected.text, cleaned: output, vocabulary: words.vocabulary.map(\.word), names: AppModel.properNames(in: protected.text)) {
+                            let finding = CleanupGuard.check(said: protected.text, cleaned: output, vocabulary: words.vocabulary.map(\.word), names: AppModel.properNames(in: protected.text))
+                            RunLog.mark(id, "guard", finding == nil ? "kept the clean-up" : "fell back to the words as said")
+                            if let finding {
                                 output = protected.text; note = finding.message
                             }
                         } catch {
@@ -1343,8 +1357,10 @@ struct SheetWriting: Equatable {
                     if style == .lowercase { output = TextRules.chatCase(output, keep: Set(words.vocabulary.map(\.word) + terms).union(AppModel.properNames(in: output))) }
                     output = try protected.restore(output)
                 }
+                RunLog.mark(id, "rules done")
                 try Task.checkCancellation()
                 guard queue.running == id else { return }
+                stage = "inserting"
                 // A formatted snippet goes in as formatted text, and so do the writing model's lists where
                 // the app keeps formatting; in a chat they go in as plain words. History keeps the plain words.
                 let own = target?.pid == ProcessInfo.processInfo.processIdentifier
@@ -1393,6 +1409,7 @@ struct SheetWriting: Equatable {
                                                                                        recording: { self.recordingPhase != .idle }, late: { self.pasteTakenLate(entry, app: app) }) : "Ready to copy"
                     }
                 }
+                RunLog.mark(id, record.delivery.hasPrefix("Paste sent") ? "paste sent" : "kept, not pasted")
                 if record.delivery.hasPrefix("Paste sent") { pastes += 1 }
                 if cursorBack > 0, record.delivery.hasPrefix("Paste sent"), let target { inserter.moveCursorBack(cursorBack, in: target) }
                 if record.delivery.hasPrefix("Paste sent"), let target { hotkeys.typing.wrote(cursorBack > 0 ? String(text.dropLast(cursorBack)) : text, in: target.pid) }
@@ -1411,6 +1428,7 @@ struct SheetWriting: Equatable {
                 if outcome == .delivered, record.mode == .dictation { coachDelivered(bundleID: record.bundleID) }
             } catch {
                 let cancelled = Task.isCancelled
+                if !cancelled { RunLog.failed(id, phase: stage, error: error) }
                 // A request's card says what went wrong, or goes with the request.
                 if record.mode == .ask, answer != nil {
                     if cancelled { closeAnswer() } else { answer?.streaming = false; answer?.problem = error.localizedDescription; answerArmed = cardKeys.mayArm }

@@ -247,7 +247,9 @@ VERB_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" VERB_NOTARY_PR
 | `--background` | Starts in the menu bar, as a login item does. |
 | `--welcome` | Opens the welcome at launch. |
 
-**Start timings.** Each dictation logs one line per step of its start, with the milliseconds since the keys went down: the keys, the field read, the capsule shown, the microphone open, its first sound, the recording, the site, the names. Only numbers, bundle identifiers, Accessibility roles and verdicts, never text. Watch them while you dictate: `/usr/bin/log stream --predicate 'subsystem == "app.verb.dictation" AND category == "start"'`.
+**Start timings.** Each dictation logs one line per step of its start, with the milliseconds since the keys went down: the keys, the field read, the capsule shown, the microphone open, its first sound, the recording, the site, the names. Only numbers, bundle identifiers, Accessibility roles and verdicts, never text. Watch them while you dictate: `/usr/bin/log stream --predicate 'subsystem == "app.verb.dictation" AND (category == "start" OR category == "run")'`.
+
+**End timings.** After the keys come up, the same log (category `run`) gives one line per step with the milliseconds since they went up: the recording measured, the speech written (model and audio length), the rules, the writing model when it ran, the guard, the paste. A dictation that fails says in which phase, with what kind of error, and what its recording was like: length, peak and share of voice. Never any text.
 
 **Engines without the app.** `MODEL_ROOT` holds an `MLX` folder with one folder per model, just as `Contents/Resources/MLXModels` does inside the app.
 
