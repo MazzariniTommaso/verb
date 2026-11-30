@@ -1299,8 +1299,10 @@ struct SheetWriting: Equatable {
                     if selection.isEmpty { try discard(record); status = "Select some text first."; outcome = .hint; return }
                     let most = RewriteBudget.maxWords(snapshot.cleanupProvider)
                     guard selection.split(whereSeparator: \.isWhitespace).count <= most else { try discard(record); status = "Select at most \(most) words for a voice edit."; outcome = .hint; return }
+                    RunLog.mark(id, "writing model start", "\(snapshot.cleanupProvider), \(snapshot.cleanupModel)")
                     if snapshot.cleanupProvider == .local { try await writer.start() }
                     output = try await client.edit(text: corrected, style: .natural, vocabulary: words.vocabulary, settings: snapshot, key: Secrets.read("cleanup"), instruction: corrected, selection: selection)
+                    RunLog.mark(id, "writing model end", "answered")
                     record.rawText = selection; editedSelection = selection
                 } else if let exactSnippet { output = exactSnippet.expansion }
                 else {
@@ -1657,7 +1659,8 @@ struct SheetWriting: Equatable {
     /// Opens the microphone as the dictation keys go down, so the words said during the short wait
     /// before the dictation starts are kept.
     private func prepareMicrophone(_ mode: CaptureMode) {
-        guard !busy || canStartWhileWriting(mode), microphoneGranted, settings.speechProvider != .onDevice || speechInstalled else { return }
+        // Before the audio system has been woken, opening here would hold the main thread, and the keys with it: start() opens it instead.
+        guard AudioWarmUp.done, !busy || canStartWhileWriting(mode), microphoneGranted, settings.speechProvider != .onDevice || speechInstalled else { return }
         recorder.prepare(deviceID: settings.microphoneID)
         preparedPosition = recorder.position
     }

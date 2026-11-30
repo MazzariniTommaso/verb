@@ -96,9 +96,11 @@ extension AppModel {
         let system = Assistant.systemPrompt(personal: snapshot.personalInstructions, place: draft ? place : nil, style: draft ? style : nil, hasContext: near != nil || screen != nil, conversation: !earlier.isEmpty)
         let user = Assistant.userMessage(request: request, near: near, screen: screen, earlier: earlier)
         setPhase(.polishing)
+        RunLog.mark(record.id, "writing model start", "\(snapshot.cleanupProvider), \(snapshot.cleanupModel)")
         if snapshot.cleanupProvider == .local { try await writer.start() }
         if draft, let target {
             let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"))
+            RunLog.mark(record.id, "writing model end", "answered")
             try Task.checkCancellation()
             let shaped = choice.style == .lowercase ? TextRules.chatCase(text, keep: Set(words.vocabulary.map(\.word)).union(AppModel.properNames(in: text))) : text
             let paste = pasteForm(shaped, bundleID: target.bundleID, site: site, settings: snapshot)
@@ -117,6 +119,7 @@ extension AppModel {
         let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"), partial: { [weak self] so in
             Task { @MainActor in if let self, self.answer?.id == card { self.answer?.text = so } }
         })
+        RunLog.mark(record.id, "writing model end", "answered")
         try Task.checkCancellation()
         if answer?.id == card { answer?.text = text; answer?.streaming = false; answerArmed = cardKeys.mayArm }
         conversation.append(Assistant.Turn(question: request, answer: text))

@@ -73,6 +73,26 @@ public enum Microphones {
     }
 }
 
+/// The first Audio Unit a process makes can take from a tenth of a second to several seconds while
+/// macOS starts its audio component registrar, and the caller waits all that time. `run` pays it once,
+/// away from the main thread: it makes and drops the unit `MicrophoneInput` uses, without turning on
+/// its input or choosing a device, so no microphone is opened and no permission is asked.
+public enum AudioWarmUp: Sendable {
+    private static let finished = OSAllocatedUnfairLock(initialState: false)
+    /// The registrar has answered once in this process.
+    public static var done: Bool { finished.withLock { $0 } }
+    /// Milliseconds it took.
+    @discardableResult public static func run() -> Int {
+        let begun = DispatchTime.now()
+        var description = AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput,
+                                                    componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
+        var made: AudioUnit?
+        if let component = AudioComponentFindNext(nil, &description), AudioComponentInstanceNew(component, &made) == noErr, let made { AudioComponentInstanceDispose(made) }
+        finished.withLock { $0 = true }
+        return Int((DispatchTime.now().uptimeNanoseconds - begun.uptimeNanoseconds) / 1_000_000)
+    }
+}
+
 /// One microphone, read straight from its own Core Audio input unit. AVAudioEngine is not used
 /// for this: its input first opens the system's default input together with the default output,
 /// which puts Bluetooth headphones into call quality even when another microphone is wanted, and

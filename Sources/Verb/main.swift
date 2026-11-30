@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 import VerbCore
+import VerbEngine
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var model: AppModel?
@@ -17,6 +18,7 @@ import VerbCore
     var hideTask: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let launch = DispatchTime.now()
         let arguments = CommandLine.arguments
         // A tool flag without its file would otherwise start a second Verb, keys and microphone included.
         for flag in ["--render-snapshots", "--probe-fields", "--check-notepad", "--check-welcome", "--check-window", "--check-overlay", "--measure-frames", "--data-dir"] {
@@ -57,6 +59,8 @@ import VerbCore
             alert.runModal(); NSApp.terminate(nil); return
         }
         guard let model else { return }
+        // The audio system's first use is slow: paid now, off the main thread, so the first dictation doesn't wait for it.
+        Task.detached(priority: .utility) { let took = AudioWarmUp.run(); await StartLog.warmedUp(took: took, launch: launch) }
         applyAppearance()
         // The first time, the window opens on the welcome; `--welcome` shows it again.
         // A welcome left part way carries on from where it was.

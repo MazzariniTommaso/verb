@@ -17,6 +17,10 @@ import VerbCore
         if let origin, DispatchTime.now().uptimeNanoseconds - origin.uptimeNanoseconds < 5_000_000_000 {} else { origin = .now() }
         mark("down", "\(mode)")
     }
+    /// The audio system's first-use cost was paid away from the main thread: milliseconds it took, and since launch.
+    static func warmedUp(took: Int, launch: DispatchTime) {
+        log.notice("audio warm-up done \(Int((DispatchTime.now().uptimeNanoseconds - launch.uptimeNanoseconds) / 1_000_000)) ms after launch · took \(took) ms")
+    }
     static func mark(_ step: String, _ detail: String = "") {
         guard let origin else { return }
         let ms = Int((DispatchTime.now().uptimeNanoseconds - origin.uptimeNanoseconds) / 1_000_000)
