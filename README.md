@@ -246,6 +246,8 @@ VERB_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" VERB_NOTARY_PR
 | `--background` | Starts in the menu bar, as a login item does. |
 | `--welcome` | Opens the welcome at launch. |
 
+**Start timings.** Each dictation logs one line per step of its start, with the milliseconds since the keys went down: the keys, the field read, the capsule shown, the microphone open, its first sound, the recording, the site, the names. Only numbers, bundle identifiers, Accessibility roles and verdicts, never text. Watch them while you dictate: `/usr/bin/log stream --predicate 'subsystem == "app.verb.dictation" AND category == "start"'`.
+
 **Engines without the app.** `MODEL_ROOT` holds an `MLX` folder with one folder per model, just as `Contents/Resources/MLXModels` does inside the app.
 
 ```sh

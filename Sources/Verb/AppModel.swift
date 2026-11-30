@@ -572,7 +572,7 @@ struct SheetWriting: Equatable {
         }
         // The microphone opens as the dictation keys go down, so the first word is heard.
         // Any other app is asked as the keys go down, while the dictation is still to start.
-        hotkeys.onPending = { [weak self] mode in self?.prepareMicrophone(mode); if let front = NSWorkspace.shared.frontmostApplication { FieldReach.wake(front) } }
+        hotkeys.onPending = { [weak self] mode in StartLog.pending(); self?.prepareMicrophone(mode); if let front = NSWorkspace.shared.frontmostApplication { FieldReach.wake(front) } }
         hotkeys.onAbandon = { [weak self] in self?.recorder.release(); self?.preparedPosition = nil }
         hotkeys.onOtherKey = { [weak self] in self?.abandonUnspoken() }
         hotkeys.onDown = { [weak self] mode in self?.shortcutDown(mode) }
@@ -599,7 +599,7 @@ struct SheetWriting: Equatable {
             if key == 53 { self.closeAnswer() } else { self.useAnswer() }
         }
         hotkeys.onAnyOtherKey = { [weak self] in self?.cardKeys.inputCame(); self?.answerArmed = false }
-        recorder.onOpened = { [weak self] id, name, seconds in self?.microphoneOpened(id: id, name: name, seconds: seconds) }
+        recorder.onOpened = { [weak self] id, name, seconds in StartLog.mark("first sound", "microphone took \(Int(seconds * 1000)) ms"); self?.microphoneOpened(id: id, name: name, seconds: seconds) }
         // Someone who has dictated for a while is past the first days: no hints for beginners.
         if settings.coaching?.firstRun == nil { settings.coachingState.firstRun = stats.dictations > 20 ? .distantPast : Date() }
         watchMeetings()
@@ -906,7 +906,11 @@ struct SheetWriting: Equatable {
                 notify(error.localizedDescription); return
             }
         }
-        let target = TextTarget.capture(includeSelection: mode == .command)
+        StartLog.down()
+        // Only what starting needs; the title and the text before the cursor are read once the microphone runs.
+        let target = TextTarget.capture(includeSelection: mode == .command, details: false)
+        let verdict = target.map { "\($0.verdict)" } ?? "none", role = target?.role ?? "none", app = target?.bundleID ?? "none"
+        StartLog.mark("capture", "app \(app), role \(role), verdict \(verdict), unanswered \(target?.unanswered ?? false)")
         // The overlay stands on the screen of the window being written in, whatever comes of this press.
         overlayWindow = target?.windowFrame
         if target?.secure == true { hint("Dictation is disabled in this sensitive field."); return }
@@ -929,7 +933,7 @@ struct SheetWriting: Equatable {
         if answer != nil, !followUp { answer = nil; answerTarget = nil; answerArmed = false; conversation = [] }
         heldKeys = mode == .dictation ? settings.keyOptions.dictation : mode == .command ? settings.keyOptions.voiceEdit : settings.keyOptions.ask
         meetingOffer = nil
-        sessionSite = mode == .command ? nil : SiteReader.site(of: target)
+        sessionSite = nil
         if case .recording(let started) = meeting { dictationInMeeting = Date().timeIntervalSince(started) }
         sessionTerms = []; sessionCode = nil
         // A model sent away while idle comes back while you speak.
@@ -940,6 +944,7 @@ struct SheetWriting: Equatable {
         if runningMode == nil { outcome = .none; keptRecording = false; asSaid = false }
         startedByVoice = byVoice; heardSpeech = byVoice && speaking; lastSpeech = Date()
         setPhase(.authorizing)
+        StartLog.mark("capsule shown")
         recordingTask = Task {
             let asked = AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
             let granted = await AVCaptureDevice.requestAccess(for: .audio)
@@ -959,13 +964,21 @@ struct SheetWriting: Equatable {
                 if settings.retention != .none { try store.save(record) }
                 try recorder.start(url: paths.audio.appendingPathComponent(audioName), deviceID: settings.microphoneID, from: position ?? preparedPosition)
                 preparedPosition = nil
+                StartLog.mark("mic open")
                 recordingStarted = Date(); lastSpeech = Date(); lastCheckpoint = Date(); setPhase(.recording)
-                // With the microphone already open, so no first word waits: the names already in the
-                // field, and the project of an editor or a terminal.
-                if mode == .dictation && settings.namesFromField, let target, let nearby = FieldContext.nearbyText(target) {
+                StartLog.mark("recording")
+                // With the microphone already open, so no first word waits: what only the paste and the
+                // writing need from the field and the site, the names already in the field, and the
+                // project of an editor or a terminal.
+                let full = target?.detailed()
+                activeTarget = full
+                sessionSite = mode == .command ? nil : SiteReader.site(of: full)
+                StartLog.mark("site read")
+                if mode == .dictation && settings.namesFromField, let full, let nearby = FieldContext.nearbyText(full) {
                     sessionTerms = FieldTerms.extract(from: nearby, isOrdinary: AppModel.isOrdinary)
                 }
-                prepareCode(mode: mode, target: target)
+                StartLog.mark("names read")
+                prepareCode(mode: mode, target: full)
                 // A long dictation on this Mac is written down part by part as it goes.
                 if settings.speechProvider == .onDevice {
                     let vocabulary = library.vocabulary + sessionTerms.filter { term in !library.vocabulary.contains { $0.word == term } }.map { VocabularyEntry(word: $0) }

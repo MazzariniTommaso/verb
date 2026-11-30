@@ -27,9 +27,13 @@ import VerbCore
     /// Apps that hold passwords: nothing typed or read there.
     static let sensitiveApps: Set<String> = ["com.agilebits.onepassword7", "com.1password.1password", "com.apple.Passwords", "com.apple.keychainaccess", "com.bitwarden.desktop",
                                              "org.keepassxc.keepassxc", "com.lastpass.LastPass", "in.sinew.Enpass-Desktop"]
+    /// Set when an app didn't answer in time. A capture that reads several things stops asking then.
+    private(set) static var timedOut = false
     static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+        let result = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+        if result == .cannotComplete { timedOut = true }
+        guard result == .success else { return nil }
         return value
     }
     static func element(_ value: CFTypeRef?) -> AXUIElement? {
@@ -81,19 +85,34 @@ import VerbCore
         let start = max(0, range.location - 48)
         return FieldContext.string(element, CFRange(location: start, length: range.location - start))
     }
-    static func capture(includeSelection: Bool = false) -> TextTarget? {
+    /// What has the keyboard, with what the dictation needs to start: the field's role and selection and its
+    /// window's place. `details` adds the title and the text before the cursor, which only the paste needs
+    /// (see `detailed`). An app that stops answering ends the reading there, and the target is `unanswered`.
+    static func capture(includeSelection: Bool = false, details: Bool = true) -> TextTarget? {
+        timedOut = false
         guard let focus = focusedNow() else { return nil }
         let app = NSRunningApplication(processIdentifier: focus.pid)
         let bundleID = app?.bundleIdentifier ?? "", element = focus.element
         let subrole = element.flatMap { attribute($0, kAXSubroleAttribute) as? String } ?? ""
         let secure = subrole == kAXSecureTextFieldSubrole || sensitiveApps.contains(bundleID)
-        let range = element.flatMap(selectedRange)
-        return TextTarget(pid: focus.pid, appName: app?.localizedName ?? app?.bundleURL?.deletingPathExtension().lastPathComponent ?? (bundleID.isEmpty ? "?" : bundleID), bundleID: bundleID, element: element, range: range,
-                          role: element.flatMap { attribute($0, kAXRoleAttribute) as? String },
-                          selection: !secure && includeSelection ? (element.flatMap { attribute($0, kAXSelectedTextAttribute) as? String } ?? "") : "", secure: secure,
-                          title: element.flatMap { windowTitle($0, pid: focus.pid) }, before: secure ? nil : element.flatMap { textBefore($0, range: range) },
-                          unanswered: focus.unanswered || (element == nil && FieldReach.recentlyWoken(focus.pid)),
-                          windowFrame: secure ? nil : element.flatMap { windowFrame($0, pid: focus.pid) })
+        let range = timedOut ? nil : element.flatMap(selectedRange)
+        let role = timedOut ? nil : element.flatMap { attribute($0, kAXRoleAttribute) as? String }
+        let selection = !secure && includeSelection && !timedOut ? (element.flatMap { attribute($0, kAXSelectedTextAttribute) as? String } ?? "") : ""
+        let frame = secure || timedOut ? nil : element.flatMap { windowFrame($0, pid: focus.pid) }
+        let target = TextTarget(pid: focus.pid, appName: app?.localizedName ?? app?.bundleURL?.deletingPathExtension().lastPathComponent ?? (bundleID.isEmpty ? "?" : bundleID), bundleID: bundleID, element: element, range: range,
+                                role: role, selection: selection, secure: secure,
+                                unanswered: focus.unanswered || timedOut || (element == nil && FieldReach.recentlyWoken(focus.pid)), windowFrame: frame)
+        return details ? target.detailed() : target
+    }
+    /// The same target with the window's title and the characters before the cursor, which tell the field from
+    /// the same field showing another conversation. Read once the recording runs: they take several calls.
+    func detailed() -> TextTarget {
+        guard let element, !secure, !unanswered else { return self }
+        var target = self
+        Self.timedOut = false
+        target.title = Self.windowTitle(element, pid: pid)
+        if !Self.timedOut { target.before = Self.textBefore(element, range: range) }
+        return target
     }
     func stillMatches(requireSelection: Bool = false) -> Bool {
         guard let element, let now = Self.focusedNow(), now.pid == pid, let current = now.element else { return false }
