@@ -49,6 +49,10 @@ public enum MicrophoneChoice {
     /// Macs have no microphone of their own, and then it is better than none.
     public static let order: [Kind] = [.wired, .builtIn, .phone, .headset]
 
+    /// How long a dictation waits for a first sound before the microphone is given up on, in seconds.
+    /// One already sending, `heard`, gets a second and a half; one still opening gets four, as an
+    /// iPhone or Bluetooth headphones can take that long.
+    public static func soundDeadline(heard: Bool) -> Double { heard ? 1.5 : 4 }
     /// The chosen microphone when it is there. Otherwise the first kind present in `order`, never Bluetooth while another exists;
     /// within a kind, the one macOS uses if it is of that kind. With the lid closed the Mac's
     /// own hears nothing and is passed over. Devices nobody speaks into are taken only when

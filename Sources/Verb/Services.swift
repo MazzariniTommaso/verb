@@ -421,8 +421,10 @@ private final class AudioSink: @unchecked Sendable {
     private func checkForSound(_ sink: AudioSink) {
         soundCheck?.cancel()
         let before = sink.received
+        // Keys held a moment before this opened the device, so it may not have sent anything yet.
+        let deadline = MicrophoneChoice.soundDeadline(heard: before > 0)
         soundCheck = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(deadline * 1_000_000_000))
             guard let self, !Task.isCancelled, self.recording, self.sink === sink, sink.received == before else { return }
             Self.log.error("Microphone sent no sound")
             self.onNoSound?()

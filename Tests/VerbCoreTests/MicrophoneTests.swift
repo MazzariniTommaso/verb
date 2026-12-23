@@ -83,4 +83,10 @@ final class MicrophoneTests: XCTestCase {
         budget.reset()
         XCTAssertTrue(budget.allow(at: 10.6)); XCTAssertTrue(budget.allow(at: 10.7))
     }
+
+    func testAMicrophoneStillOpeningGetsLongerToSendSound() {
+        // Already sending: a second and a half of nothing means it stopped. Still opening, as an iPhone or Bluetooth headphones can be: four.
+        XCTAssertEqual(MicrophoneChoice.soundDeadline(heard: true), 1.5)
+        XCTAssertEqual(MicrophoneChoice.soundDeadline(heard: false), 4)
+    }
 }
