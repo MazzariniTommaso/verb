@@ -14,6 +14,12 @@ final class HarnessPolicyTests: XCTestCase {
         settings.harnessOptions.provider = .claude; XCTAssertEqual(settings.harnessOptions.model, "haiku")
         settings.harnessOptions.provider = .codex; XCTAssertEqual(settings.harnessOptions.model, "account-model")
     }
+    func testAnOptionAClaudeCodeDoesNotKnowIsReadFromWhatItPrints() {
+        XCTAssertTrue(HarnessPolicy.refusesAnOption("error: unknown option '--setting-sources'\n"))
+        XCTAssertFalse(HarnessPolicy.refusesAnOption("error: unknown model gpt-x"))
+        XCTAssertFalse(HarnessPolicy.refusesAnOption(nil))
+    }
+
     func testAModelNamedWithoutATagIsItsLatest() {
         XCTAssertTrue(OllamaModel.isInstalled("gemma3", in: ["gemma3:latest"]))
         XCTAssertTrue(OllamaModel.isInstalled("gemma3:latest", in: ["gemma3"]))

@@ -54,6 +54,10 @@ public enum HarnessPolicy {
     /// Whether the answer to a request may search the web: only through Claude Code, the one
     /// subscription CLI started with a tool, and only that tool. Drafts, edits and clean-up never do.
     public static func answersMaySearch(_ settings: Settings) -> Bool { settings.cleanupProvider == .harness && settings.harnessOptions.provider == .claude }
+    /// Said when Claude Code doesn't know an option Verb starts it with. It is never started without one.
+    public static let claudeTooOld = "This version of Claude Code is too old for Verb. Update it, then try again."
+    /// Whether a CLI printed that it was started with an option it doesn't know.
+    public static func refusesAnOption(_ printed: String?) -> Bool { printed?.contains("unknown option '--") == true }
     /// Said when a CLI's account check finds no one signed in.
     public static let notSignedIn = "It isn’t signed in: open Terminal, run the CLI and sign in, then refresh."
     /// Why a CLI that exited with an error failed, from what it printed. Codex and Claude Code

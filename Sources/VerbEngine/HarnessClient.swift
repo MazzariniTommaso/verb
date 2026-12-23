@@ -89,8 +89,15 @@ public final class HarnessClient: @unchecked Sendable {
         try handle.write(contentsOf: Data(system.utf8)); try handle.close()
         return claudeArguments(search: search) + ["--model", model, "--output-format", "json", "--system-prompt-file", prompt.path]
     }
+    /// A Claude Code that doesn't know an option Verb starts it with fails with that said. The call is
+    /// never made again without the option, which is there to keep your settings out of it.
+    private func current<T>(_ call: () async throws -> T) async throws -> T {
+        do { return try await call() }
+        catch let error as VerbError where HarnessPolicy.refusesAnOption(error.detail) { throw VerbError(HarnessPolicy.claudeTooOld) }
+    }
     private func claudeAccount(_ executable: String, _ directory: URL) async throws -> String {
-        try HarnessPolicy.subscriptionAccount(.claude, object(await run(executable, ["--safe-mode", "auth", "status", "--json"], in: directory)))
+        let status = try await current { try await run(executable, ["--safe-mode", "auth", "status", "--json"], in: directory) }
+        return try HarnessPolicy.subscriptionAccount(.claude, object(status))
     }
     private func codex(_ executable: String, _ directory: URL) throws -> CLIProcess {
         try CLIProcess(executable: executable, arguments: ["app-server", "-c", "model_provider=\"openai\"", "-c", "forced_login_method=\"chatgpt\"", "-c", "analytics.enabled=false", "-c", "features.hooks=false"], directory: directory, environment: Self.environment(executable: executable), timeout: 40)
@@ -110,15 +117,17 @@ public final class HarnessClient: @unchecked Sendable {
             account = try await claudeAccount(executable, directory); Self.confirm("claude:" + executable)
             let child = try CLIProcess(executable: executable, arguments: Self.claudeArguments() + ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], directory: directory, environment: Self.environment(executable: executable), timeout: 35)
             defer { child.stop() }
-            models = try await withTaskCancellationHandler {
-                try child.send(["type": "control_request", "request_id": "catalog", "request": ["subtype": "initialize"]])
-                while true {
-                    let event = try await child.next()
-                    guard let response = event["response"] as? [String: Any], response["request_id"] as? String == "catalog" else { continue }
-                    guard response["subtype"] as? String == "success", let result = response["response"] as? [String: Any] else { throw VerbError("Claude could not return its model list.") }
-                    return Self.parseModels(result["models"], provider: .claude)
-                }
-            } onCancel: { child.stop() }
+            models = try await current {
+                try await withTaskCancellationHandler {
+                    try child.send(["type": "control_request", "request_id": "catalog", "request": ["subtype": "initialize"]])
+                    while true {
+                        let event = try await child.next()
+                        guard let response = event["response"] as? [String: Any], response["request_id"] as? String == "catalog" else { continue }
+                        guard response["subtype"] as? String == "success", let result = response["response"] as? [String: Any] else { throw VerbError("Claude could not return its model list.") }
+                        return Self.parseModels(result["models"], provider: .claude)
+                    }
+                } onCancel: { child.stop() }
+            }
             source = "Claude Code initialization · current CLI/account catalog"
         case .codex:
             let child = try codex(executable, directory); defer { child.stop() }
@@ -235,7 +244,8 @@ public final class HarnessClient: @unchecked Sendable {
             if !Self.recentlyConfirmed("claude:" + executable) {
                 trace?("CLI login check start"); _ = try await claudeAccount(executable, directory); Self.confirm("claude:" + executable); trace?("CLI login check end")
             }
-            let output = try await run(executable, Self.claudeEditArguments(model: options.model, system: system, in: directory, search: search), in: directory, input: user, timeout: Self.timeout(search: search), trace: trace)
+            let arguments = try Self.claudeEditArguments(model: options.model, system: system, in: directory, search: search)
+            let output = try await current { try await run(executable, arguments, in: directory, input: user, timeout: Self.timeout(search: search), trace: trace) }
             let result = try object(output)
             if search, case let count = Self.searches(in: result), count > 0 { trace?("web search used, \(count) \(count == 1 ? "search" : "searches")") }
             guard result["is_error"] as? Bool != true, result["subtype"] as? String == "success", let text = result["result"] as? String else { throw VerbError("Claude could not complete cleanup. Check model access or your subscription limit.", detail: result["result"] as? String) }

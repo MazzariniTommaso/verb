@@ -228,6 +228,7 @@ enum Italian {
         "Choose a model from the provider's current list.": "Scegli un modello dall'elenco attuale del fornitore.",
         "Choose an MLX speech model in Models.": "Scegli un modello vocale in Modelli.",
         "Claude could not return its model list.": "Claude non ha restituito l'elenco dei modelli.",
+        "This version of Claude Code is too old for Verb. Update it, then try again.": "Questa versione di Claude Code è troppo vecchia per Verb. Aggiornala e riprova.",
         "Codex could not finish cleanup. Check the selected model and your account's usage limits.": "Codex non ha completato la rifinitura. Controlla il modello scelto e i limiti d'uso del tuo account.",
         "Codex did not return a complete edited transcript.": "Codex non ha restituito una trascrizione completa.",
         "Copilot could not complete this edit. Check your account, model access and credits.": "Copilot non ha completato la modifica. Controlla l'account, l'accesso ai modelli e i crediti.",

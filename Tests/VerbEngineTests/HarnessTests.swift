@@ -70,6 +70,26 @@ final class HarnessTests: XCTestCase {
     private func spawn(_ executable: String, timeout: TimeInterval = 10) throws -> CLIProcess {
         try CLIProcess(executable: executable, arguments: [], directory: directory, environment: HarnessClient.environment(executable: executable), timeout: timeout)
     }
+    func testAClaudeCodeTooOldForItsOptionsSaysToUpdateItAndIsNeverRunWithoutThem() async throws {
+        // It signs in, then refuses the option that leaves your settings files out, as an older version does.
+        let calls = directory.appendingPathComponent("calls")
+        let executable = try script("claude", """
+            echo "$*" >> '\(calls.path)'
+            case "$*" in
+              *auth*) echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"pro"}' ;;
+              *) echo "error: unknown option '--setting-sources'" >&2; exit 1 ;;
+            esac
+            """)
+        var settings = Settings(); settings.cleanupProvider = .harness; settings.allowRemoteProcessing = true
+        settings.harnessOptions.provider = .claude; settings.harnessOptions.model = "live-model"; settings.harnessOptions.executable = executable
+        do { _ = try await HarnessClient().edit(system: "", user: "private", settings: settings); XCTFail("Too old") }
+        catch { XCTAssertEqual(error.onScreen, HarnessPolicy.claudeTooOld) }
+        do { _ = try await HarnessClient().discover(.claude, override: executable); XCTFail("Too old") }
+        catch { XCTAssertEqual(error.onScreen, HarnessPolicy.claudeTooOld) }
+        let ran = try String(contentsOf: calls, encoding: .utf8).split(separator: "\n").filter { !$0.contains("auth status") }
+        XCTAssertEqual(ran.count, 2, "one try each")
+        XCTAssertTrue(ran.allSatisfy { $0.contains("--setting-sources") }, "never again without it")
+    }
     func testClaudeArgumentsCarryNoPromptText() throws {
         let system = "Preferred spellings: Mazzarini, Quokkabyte. Text before the cursor: the draft for Giulia."
         let arguments = try HarnessClient.claudeEditArguments(model: "live-model", system: system, in: directory)
