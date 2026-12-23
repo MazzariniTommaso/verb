@@ -47,4 +47,12 @@ final class ActivityTests: XCTestCase {
         let back = try JSONDecoder().decode(ActivityLog.self, from: JSONEncoder().encode(log))
         XCTAssertEqual(back, log)
     }
+
+    func testNoDictatedWordIsKept() {
+        var log = ActivityLog()
+        for said in ["“Composio” is in the dictionary.", "“Composio” was already in the dictionary.", "No file matches “preventivo Rossi”.", "Searching the web for “my doctor”", "Files found: 3"] {
+            log.add(said, level: .read)
+        }
+        XCTAssertEqual(log.entries.map(\.message), ["Files found: 3", "Searching the web", "No file matches the search.", "That word was already in the dictionary.", "A word went into the dictionary."])
+    }
 }
