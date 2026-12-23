@@ -4,6 +4,20 @@ import XCTest
 /// What Verb keeps on disk: files it can't fully read, the audio kept for Retry, the transforms
 /// it starts with and what it remembers of your corrections.
 final class DataTests: XCTestCase {
+    func testHistoryOffersRetryOnlyWhereItDoesNoHarm() {
+        func offered(_ mode: CaptureMode, _ status: SessionStatus, raw: String = "", delivery: String = "") -> Bool {
+            DictationRecord(rawText: raw, mode: mode, status: status, delivery: delivery).offersRetry
+        }
+        XCTAssertTrue(offered(.dictation, .failed))
+        XCTAssertTrue(offered(.dictation, .completed, raw: "ciao"))
+        XCTAssertFalse(offered(.command, .failed))
+        XCTAssertTrue(offered(.ask, .failed, raw: "what is the capital of France?"))
+        XCTAssertTrue(offered(.ask, .cancelled), "not yet written down: nothing says what it asks")
+        XCTAssertFalse(offered(.ask, .completed, raw: "what is the capital of France?", delivery: "Answered"))
+        XCTAssertFalse(offered(.ask, .failed, raw: "registra la riunione", delivery: MacAction.meetingNotStarted))
+        XCTAssertFalse(offered(.ask, .failed, raw: "ricorda che firmo come Tom"))
+    }
+
     func testACheckpointIsNeverTakenForTheTranscript() throws {
         var record = DictationRecord(duration: 120)
         record.checkpoint = "the first minute of what was said"

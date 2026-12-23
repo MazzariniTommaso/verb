@@ -54,7 +54,7 @@ extension AppModel {
         case .none: nil
         case .delivered: asSaid ? .hint : nil
         case .copyOnly: .notPasted
-        case .failed: .failed(retry: keptRecording && failedID != nil)
+        case .failed: status == AppModel.writerNeeded ? .noWriter : .failed(retry: keptRecording && failedID != nil)
         case .cancelled: canRestore ? .cancelled : nil
         case .empty: .nothingHeard
         case .hint, .learned: .hint
@@ -101,6 +101,7 @@ extension AppModel {
             let reason = t.message(status).components(separatedBy: " · ").first ?? t("Not pasted", "Non incollata")
             guard let keys else { return reason }
             return reason + " · " + t("\(keys) pastes it", "\(keys) la incolla")
+        case .noWriter: return t("Choose a writing model to ask Verb. Your words are kept.", "Scegli un modello di scrittura per chiedere a Verb. Le parole sono salve.")
         case .hint:
             if outcome == .delivered, asSaid { return t("Pasted as said: the writing model didn’t answer", "Incollata com’era: il modello di scrittura non ha risposto") }
             return t.message(status)
@@ -113,6 +114,7 @@ extension AppModel {
         case .retry: return t("Retry", "Riprova")
         case .openSettings: return t("Open Settings", "Apri Impostazioni")
         case .addWord: return t("Add", "Aggiungi")
+        case .openModels: return t("Open Models", "Apri Modelli")
         }
     }
     func runOverlayAction(_ action: OverlayFacts.Message.Action) {
@@ -121,6 +123,7 @@ extension AppModel {
         case .retry: retryFailed()
         case .openSettings: if blockedPressed == .microphone { openMicrophoneSettings() } else { requestAccessibility() }
         case .addWord: if let entry = pendingSuggestion { acceptSuggestion(entry) }
+        case .openModels: page = .models; showWindow?(); outcome = .none; flashOutcome?()
         }
     }
 
@@ -439,6 +442,7 @@ struct MessageLine: View {
         case .nothingHeard: ("mic.slash", Palette.textSecondary)
         case .wordOffer: ("character.book.closed", Palette.textPrimary)
         case .hint: ("hand.point.up.left", Palette.warning)
+        case .noWriter: ("square.stack.3d.up", Palette.warning)
         case .escapeAgain, .stillWriting: nil
         }
     }

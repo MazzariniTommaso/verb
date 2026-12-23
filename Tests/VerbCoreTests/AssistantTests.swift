@@ -4,6 +4,15 @@ import XCTest
 /// Requests made with the command keys and nothing selected: which are actions Verb does
 /// itself, and how the rest reach the writing model.
 final class AssistantTests: XCTestCase {
+    func testOnlyARequestForTheWriterIsSentAgain() {
+        for said in ["What's the capital of France?", "rispondi che arrivo tardi", "nuova domanda quanto dista la luna", "apri un discorso di benvenuto"] {
+            XCTAssertTrue(Assistant.isForWriter(said), said)
+        }
+        for said in ["registra la riunione", "nuova nota", "aggiungi al dizionario Composio", "aggiungi questo al dizionario", "ricorda che firmo come Tom", "cerca il file preventivo", "vai su repubblica.it", "nuova domanda"] {
+            XCTAssertFalse(Assistant.isForWriter(said), said)
+        }
+    }
+
     func testDictionaryRequestsBecomeWords() {
         XCTAssertEqual(Assistant.intent(of: "Aggiungi al dizionario Composio."), .addWord("Composio"))
         XCTAssertEqual(Assistant.intent(of: "Ehi Verb, scrivi sempre composio con la C maiuscola"), .addWord("Composio"))

@@ -766,6 +766,16 @@ public enum MacAction {
 }
 extension DictationRecord {
     /// An entry left by an action: its text is an app's name, a word or a list of files, not words to paste again.
+    /// Whether History offers Retry. A dictation can always be written again. A request only when it
+    /// didn't finish and is one for the writing model, so nothing on the Mac is done twice. A voice
+    /// edit needs its selection, which isn't kept.
+    public var offersRetry: Bool {
+        switch mode {
+        case .dictation: true
+        case .command: false
+        case .ask: (status == .failed || status == .cancelled) && !isMacAction && (rawText.isEmpty || Assistant.isForWriter(rawText))
+        }
+    }
     public var isMacAction: Bool {
         mode == .ask && ([MacAction.addedWord, MacAction.remembered, MacAction.searched, MacAction.files, MacAction.noFiles, MacAction.note,
                           MacAction.meetingStarted, MacAction.meetingStopped, MacAction.meetingNotStarted].contains(delivery) || delivery.hasPrefix(MacAction.opened))

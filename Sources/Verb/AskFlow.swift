@@ -8,14 +8,14 @@ import VerbEngine
 // for where the cursor is, or answers in the box.
 
 extension AppModel {
-    func ask(_ spoken: String, record: inout DictationRecord, target: TextTarget?, selected: String?, settings snapshot: Settings, library words: Library, started: Date) async throws {
+    func ask(_ spoken: String, record: inout DictationRecord, target: TextTarget?, selected: String?, settings snapshot: Settings, library words: Library, started: Date, retrying: Bool) async throws {
         record.rawText = spoken
         rewrite = .ask
         // "Nuova domanda" starts the conversation over; what follows it is the request.
         var request = spoken
         if let rest = Assistant.afterNewQuestion(spoken) {
             memory.turns = []; conversation = []
-            guard !rest.isEmpty else { try discard(record); status = "Ask your new question."; outcome = .hint; return }
+            guard !rest.isEmpty || retrying else { try discard(record); status = "Ask your new question."; outcome = .hint; return }
             request = rest
         }
         func done(_ text: String, delivery: String, outcome result: Outcome, status message: String) throws {
@@ -28,6 +28,13 @@ extension AppModel {
             let added = LibraryTransfer.merge([VocabularyEntry(word: word)], into: &updated.vocabulary, snippets: updated.snippets).added
             if added > 0 { library = updated }
             try done(word, delivery: MacAction.addedWord, outcome: .learned, status: added > 0 ? "“\(word)” is in the dictionary." : "“\(word)” was already in the dictionary.")
+        }
+        // A retry from History only ever asks the writing model: what would act on the Mac stays as words, and nothing is dropped.
+        if retrying, !Assistant.isForWriter(spoken) || opensSomething(request) {
+            record.text = request; record.status = .failed; record.error = "Say it again to do it: Verb doesn’t repeat actions from History."
+            status = record.error ?? ""; outcome = .hint
+            try finalizeStorage(&record, settings: snapshot)
+            return
         }
         switch Assistant.intent(of: request) {
         case .addWord(let word):
@@ -51,7 +58,7 @@ extension AppModel {
                 try done(app, delivery: MacAction.opened + app, outcome: .delivered, status: "Opened \(app)")
                 return
             }
-            if let site = Places.sites.first(where: { TextRules.canonical($0.name).lowercased() == TextRules.canonical(name).lowercased() }), let host = site.hosts.first, let url = URL(string: "https://" + host) {
+            if let site = site(named: name), let host = site.hosts.first, let url = URL(string: "https://" + host) {
                 NSWorkspace.shared.open(url)
                 try done(site.name, delivery: MacAction.opened + site.name, outcome: .delivered, status: "Opened \(site.name)")
                 return
@@ -98,6 +105,14 @@ extension AppModel {
         try await answerWithModel(request, record: &record, target: target, selected: selected, settings: snapshot, library: words, started: started)
     }
 
+    private func site(named name: String) -> Site? {
+        Places.sites.first { TextRules.canonical($0.name).lowercased() == TextRules.canonical(name).lowercased() }
+    }
+    private func opensSomething(_ request: String) -> Bool {
+        guard case .openApp(let name) = Assistant.intent(of: request) else { return false }
+        return AppFinder.find(name) != nil || site(named: name) != nil
+    }
+
     /// The selected text, read at key down or, where an app hides it, by copying it.
     private func selection(of target: TextTarget?, read: String?) async throws -> String {
         if let read, !read.isEmpty { return read }
@@ -114,7 +129,8 @@ extension AppModel {
     /// A question or a text to write, for the writing model. A text to write goes where the
     /// cursor is, as a dictation does; an answer appears in the card as it comes.
     private func answerWithModel(_ request: String, record: inout DictationRecord, target: TextTarget?, selected: String?, settings snapshot: Settings, library words: Library, started: Date) async throws {
-        guard snapshot.cleanupProvider != .off else { record.status = .failed; try? discard(record); status = "Choose a writing model in Models to ask Verb."; outcome = .hint; return }
+        // Kept as a request that failed, with its words and recording, as when the model itself fails.
+        guard snapshot.cleanupProvider != .off else { throw VerbError(AppModel.writerNeeded) }
         let site = sessionSite
         // What is selected is the subject of the request, read as the edit keys read it, by copying it where an app hides it.
         // It goes to any writer: choosing the keys with text selected is the choice to send it. It stays out of History.

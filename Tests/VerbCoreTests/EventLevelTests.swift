@@ -32,6 +32,7 @@ final class EventLevelTests: XCTestCase {
         XCTAssertEqual(level { $0.message = .cancelled }, .decide)
         XCTAssertEqual(level { $0.message = .failed(retry: true) }, .decide)
         XCTAssertEqual(level { $0.message = .failed(retry: false) }, .decide)
+        XCTAssertEqual(level { $0.message = .noWriter }, .decide)
         XCTAssertEqual(level { $0.answer = true }, .decide)
     }
 

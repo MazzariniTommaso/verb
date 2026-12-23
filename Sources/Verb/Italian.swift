@@ -135,6 +135,7 @@ enum Italian {
         "Meeting not recorded": "Riunione non registrata",
         "A meeting is already being recorded.": "Stai già registrando una riunione.",
         "The last meeting is still being written. Try again when it’s done.": "Sto ancora scrivendo l’ultima riunione. Riprova quando ho finito.",
+        "Say it again to do it: Verb doesn’t repeat actions from History.": "Ripetilo a voce: Verb non rifà le azioni dalla Cronologia.",
         "Select the word first: four words at most.": "Prima seleziona la parola: al massimo quattro parole.",
         "Kept in your instructions": "Tenuto nelle tue istruzioni",
         "Searched the web": "Cercato sul web",

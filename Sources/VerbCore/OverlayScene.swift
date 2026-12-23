@@ -31,11 +31,14 @@ public struct OverlayFacts: Equatable, Sendable {
         case stillWriting
         /// Anything else that has a sentence: a key that couldn't start, a word learned, a text pasted as said.
         case hint
+        /// A request with no writing model to answer it: its words are kept.
+        case noWriter
 
-        public enum Action: Equatable, Sendable { case restore, retry, openSettings, addWord }
+        public enum Action: Equatable, Sendable { case restore, retry, openSettings, addWord, openModels }
         public var action: Action? {
             switch self {
             case .cancelled: .restore
+            case .noWriter: .openModels
             case .failed(let retry): retry ? .retry : nil
             // Secure input is the other app's to release.
             case .blocked(let reason): reason == .secureInput ? nil : .openSettings
@@ -46,7 +49,7 @@ public struct OverlayFacts: Equatable, Sendable {
         /// How long it stays and whether it is kept in Activity.
         public var level: EventLevel {
             switch self {
-            case .cancelled, .failed: .decide
+            case .cancelled, .failed, .noWriter: .decide
             case .notPasted, .blocked, .nothingHeard, .wordOffer, .escapeAgain, .stillWriting, .hint: .read
             }
         }

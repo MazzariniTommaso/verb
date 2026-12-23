@@ -274,6 +274,7 @@ import VerbEngine
             OverlayState(name: "message-cancelled", size: OverlayState.message, apply: { idle(); model.outcome = .cancelled; model.restorable = CancelledDictation(record: DictationRecord(duration: 4), target: nil, settings: model.settings, library: model.library) }),
             OverlayState(name: "message-no-field", size: OverlayState.message, apply: { idle(); model.outcome = .copyOnly; model.status = TextInserter.keptNoField }),
             OverlayState(name: "message-failed", size: OverlayState.message, apply: { idle(); model.outcome = .failed; model.status = "Couldn't finish dictation"; model.keptRecording = true; model.failedID = UUID() }),
+            OverlayState(name: "message-no-writer", size: OverlayState.message, apply: { idle(); model.outcome = .failed; model.status = AppModel.writerNeeded }),
             OverlayState(name: "message-blocked", size: OverlayState.message, apply: { idle(); model.blockedPressed = .accessibility }),
             OverlayState(name: "message-nothing-heard", size: OverlayState.message, apply: { idle(); model.outcome = .empty; model.status = "No speech detected" }),
             OverlayState(name: "message-word-offer", size: OverlayState.message, apply: { idle(); model.pendingSuggestion = VocabularySuggestion(word: "Tommaso", heardAs: "Tomaso") }),

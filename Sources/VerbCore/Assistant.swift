@@ -97,6 +97,18 @@ public enum Assistant {
         return word
     }
 
+    /// Whether what was said before may be sent again from History: only a request for the writing
+    /// model, so nothing is opened, added or recorded a second time. “Apri …” counts, as it is one
+    /// whenever no app or site has that name.
+    public static func isForWriter(_ spoken: String) -> Bool {
+        var request = spoken
+        if let rest = afterNewQuestion(spoken) { if rest.isEmpty { return false }; request = rest }
+        switch intent(of: request) {
+        case .ask, .openApp: return true
+        default: return false
+        }
+    }
+
     /// The selection as a word for the dictionary: up to four words on one line, without the
     /// punctuation around them; nil when it isn't one.
     public static func word(fromSelection selection: String) -> String? {

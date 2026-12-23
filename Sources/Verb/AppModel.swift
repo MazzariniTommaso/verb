@@ -1294,7 +1294,7 @@ struct SheetWriting: Equatable {
                 let exactSnippet = snippets.first { TextRules.canonical($0.trigger) == TextRules.canonical(corrected) }
                 var usedSnippets: [Snippet] = exactSnippet.map { [$0] } ?? []
                 if record.mode == .ask {
-                    try await ask(corrected, record: &record, target: target, selected: selectedText, settings: snapshot, library: words, started: started)
+                    try await ask(corrected, record: &record, target: target, selected: selectedText, settings: snapshot, library: words, started: started, retrying: retrying)
                     return
                 }
                 if record.mode == .command {
@@ -1456,7 +1456,8 @@ struct SheetWriting: Equatable {
                 keptRecording = record.mode != .command && snapshot.retention != .none && record.audioName != nil
                 // Escape while it is written: the words stay in History, and Restore offers them for a few seconds.
                 if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept, target: target, settings: snapshot, library: words, terms: terms, code: code) }
-                status = cancelled ? (keptRecording ? "Cancelled · recording saved" : "Cancelled") : record.mode == .command ? "Couldn't apply the edit" : record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"; outcome = cancelled ? .cancelled : .failed
+                let unanswered = record.mode == .ask && error.localizedDescription == AppModel.writerNeeded
+                status = cancelled ? (keptRecording ? "Cancelled · recording saved" : "Cancelled") : record.mode == .command ? "Couldn't apply the edit" : unanswered ? AppModel.writerNeeded : record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"; outcome = cancelled ? .cancelled : .failed
                 if !cancelled { notify(error.localizedDescription + (keptRecording ? " " + AppModel.savedForRetry : "")) }
             }
         }
@@ -1511,7 +1512,8 @@ struct SheetWriting: Equatable {
     static let accessibilityLost = "Verb’s keys stopped: Accessibility is off. Allow it again in System Settings. If Verb is already on there, remove it with − and add it again."
     /// Added to an error when the recording stayed for Retry.
     static let savedForRetry = "The recording is saved. Retry it from History."
-    private func finalizeStorage(_ record: inout DictationRecord, settings snapshot: Settings) throws {
+    static let writerNeeded = "Choose a writing model in Models to ask Verb."
+    func finalizeStorage(_ record: inout DictationRecord, settings snapshot: Settings) throws {
         // A dictation that failed or was cancelled keeps its recording for Retry, whatever the audio
         // setting; it expires with the other recordings.
         let retryable = record.status == .failed || record.status == .cancelled
@@ -1568,7 +1570,10 @@ struct SheetWriting: Equatable {
     }
     func retry(_ record: DictationRecord) {
         guard !busy else { return }
-        guard record.mode != .command else { notify("For a new voice edit, select the original text and record your instruction again."); return }
+        guard record.offersRetry else {
+            if record.mode == .command { notify("For a new voice edit, select the original text and record your instruction again.") }
+            return
+        }
         operation = UUID(); sessionSettings = settings; sessionLibrary = library
         run(record, id: operation!, target: nil)
     }
