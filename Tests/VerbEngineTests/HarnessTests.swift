@@ -102,6 +102,10 @@ final class HarnessTests: XCTestCase {
     func testSearchesAreCountedNeverQuoted() {
         XCTAssertEqual(HarnessClient.searches(in: ["usage": ["server_tool_use": ["web_search_requests": 2, "web_fetch_requests": 0]]]), 2)
         XCTAssertEqual(HarnessClient.searches(in: ["usage": ["input_tokens": 10]]), 0)
+        // Claude Code counts them per model and leaves the other count at zero; one that fills both is counted once.
+        let perModel: [String: Any] = ["large": ["webSearchRequests": 2], "small": ["webSearchRequests": 1, "inputTokens": 5]]
+        XCTAssertEqual(HarnessClient.searches(in: ["usage": ["server_tool_use": ["web_search_requests": 0]], "modelUsage": perModel]), 3)
+        XCTAssertEqual(HarnessClient.searches(in: ["usage": ["server_tool_use": ["web_search_requests": 3]], "modelUsage": perModel]), 3)
         XCTAssertEqual(HarnessClient.searches(in: [:]), 0)
     }
     func testLargeRequestToAChildThatExitsWithoutReading() async throws {

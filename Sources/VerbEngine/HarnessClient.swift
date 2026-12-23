@@ -74,7 +74,9 @@ public final class HarnessClient: @unchecked Sendable {
     static func timeout(search: Bool) -> TimeInterval { search ? 180 : 100 }
     /// How many searches Claude Code says it made, from its JSON result: a count, never a query.
     static func searches(in result: [String: Any]) -> Int {
-        (((result["usage"] as? [String: Any])?["server_tool_use"] as? [String: Any])?["web_search_requests"] as? Int) ?? 0
+        // It counts them per model; the total beside the tokens can stay at zero.
+        let perModel = (result["modelUsage"] as? [String: Any])?.values.reduce(0) { $0 + (($1 as? [String: Any])?["webSearchRequests"] as? Int ?? 0) } ?? 0
+        return max(perModel, (((result["usage"] as? [String: Any])?["server_tool_use"] as? [String: Any])?["web_search_requests"] as? Int) ?? 0)
     }
     /// The system prompt carries dictionary words and text read around the cursor. argv shows up
     /// in process listings and security logs, so the prompt goes in a private file of the call's
