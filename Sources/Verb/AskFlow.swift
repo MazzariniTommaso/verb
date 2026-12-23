@@ -28,56 +28,56 @@ extension AppModel {
             var updated = library
             let added = LibraryTransfer.merge([VocabularyEntry(word: word)], into: &updated.vocabulary, snippets: updated.snippets).added
             if added > 0 { library = updated }
-            try done(word, delivery: "Added to the dictionary", outcome: .learned, status: added > 0 ? "“\(word)” is in the dictionary." : "“\(word)” was already in the dictionary.")
+            try done(word, delivery: MacAction.addedWord, outcome: .learned, status: added > 0 ? "“\(word)” is in the dictionary." : "“\(word)” was already in the dictionary.")
             return
         case .remember(let fact):
             let before = settings.personalInstructions
             settings.personalInstructions = before.isEmpty ? fact : before + "\n" + fact
-            try done(fact, delivery: "Kept in your instructions", outcome: .learned, status: "Verb will remember it. It’s in Settings → Styles.")
+            try done(fact, delivery: MacAction.remembered, outcome: .learned, status: "Verb will remember it. It’s in Settings → Styles.")
             return
         case .openApp(let name):
             if let url = AppFinder.find(name) {
                 NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
                 let app = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-                try done(app, delivery: "Opened \(app)", outcome: .delivered, status: "Opened \(app)")
+                try done(app, delivery: MacAction.opened + app, outcome: .delivered, status: "Opened \(app)")
                 return
             }
             if let site = Places.sites.first(where: { TextRules.canonical($0.name).lowercased() == TextRules.canonical(name).lowercased() }), let host = site.hosts.first, let url = URL(string: "https://" + host) {
                 NSWorkspace.shared.open(url)
-                try done(site.name, delivery: "Opened \(site.name)", outcome: .delivered, status: "Opened \(site.name)")
+                try done(site.name, delivery: MacAction.opened + site.name, outcome: .delivered, status: "Opened \(site.name)")
                 return
             }
             // No app by that name: a request after all.
         case .openSite(let url):
             NSWorkspace.shared.open(url)
             let host = url.host ?? url.absoluteString
-            try done(host, delivery: "Opened \(host)", outcome: .delivered, status: "Opened \(host)")
+            try done(host, delivery: MacAction.opened + host, outcome: .delivered, status: "Opened \(host)")
             return
         case .webSearch(let query):
             var components = URLComponents(string: "https://www.google.com/search")
             components?.queryItems = [URLQueryItem(name: "q", value: query)]
             if let url = components?.url { NSWorkspace.shared.open(url) }
-            try done(query, delivery: "Searched the web", outcome: .delivered, status: "Searching the web for “\(query)”")
+            try done(query, delivery: MacAction.searched, outcome: .delivered, status: "Searching the web for “\(query)”")
             return
         case .findFiles(let query):
             setPhase(.polishing)
             let files = await FileSearch.find(query)
             answerTarget = nil
             showAnswer(AnswerCard(request: request, files: files, problem: files.isEmpty ? "No file matches “\(query)”." : nil))
-            try done(files.map(\.lastPathComponent).joined(separator: "\n"), delivery: files.isEmpty ? "No files found" : "Files found", outcome: files.isEmpty ? .hint : .delivered,
+            try done(files.map(\.lastPathComponent).joined(separator: "\n"), delivery: files.isEmpty ? MacAction.noFiles : MacAction.files, outcome: files.isEmpty ? .hint : .delivered,
                      status: files.isEmpty ? "No file matches “\(query)”." : "Files found: \(files.count)")
             return
         case .newNote:
             toggleNotepad?(); newNote()
-            try done(request, delivery: "New note", outcome: .delivered, status: "New note")
+            try done(request, delivery: MacAction.note, outcome: .delivered, status: "New note")
             return
         case .startMeeting:
             startMeeting()
-            try done(request, delivery: "Meeting recording", outcome: .delivered, status: "Recording the meeting")
+            try done(request, delivery: MacAction.meetingStarted, outcome: .delivered, status: "Recording the meeting")
             return
         case .stopMeeting:
             stopMeeting()
-            try done(request, delivery: "Meeting stopped", outcome: .delivered, status: "Writing the meeting notes")
+            try done(request, delivery: MacAction.meetingStopped, outcome: .delivered, status: "Writing the meeting notes")
             return
         case .ask: break
         }

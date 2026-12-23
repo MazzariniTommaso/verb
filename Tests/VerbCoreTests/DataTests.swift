@@ -4,6 +4,20 @@ import XCTest
 /// What Verb keeps on disk: files it can't fully read, the audio kept for Retry, the transforms
 /// it starts with and what it remembers of your corrections.
 final class DataTests: XCTestCase {
+    func testTheLastWordsSkipWhatAMacActionLeft() {
+        let action = DictationRecord(rawText: "apri Slack", text: "Slack", mode: .ask, status: .completed, delivery: MacAction.opened + "Slack")
+        let answer = DictationRecord(rawText: "capital of France?", text: "Paris.", mode: .ask, status: .completed, delivery: "Answered")
+        let dictation = DictationRecord(rawText: "ciao a tutti", text: "Ciao a tutti.", status: .completed, delivery: "Paste sent to Mail")
+        XCTAssertEqual([action, dictation].lastText, "Ciao a tutti.")
+        XCTAssertEqual([action, dictation].lastOriginal, "ciao a tutti")
+        XCTAssertEqual([action, answer, dictation].lastText, "Paris.", "An answer is words")
+        for delivery in [MacAction.addedWord, MacAction.remembered, MacAction.searched, MacAction.files, MacAction.noFiles, MacAction.note, MacAction.meetingStarted, MacAction.meetingStopped, MacAction.meetingNotStarted] {
+            XCTAssertTrue(DictationRecord(text: "x", mode: .ask, delivery: delivery).isMacAction, delivery)
+        }
+        XCTAssertFalse(dictation.isMacAction)
+        XCTAssertEqual([DictationRecord]().lastText, "")
+    }
+
     private var folder: URL!
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("verb-data-tests-" + UUID().uuidString, isDirectory: true)

@@ -534,7 +534,7 @@ struct SheetWriting: Equatable {
         writer = LocalWriterProcess(paths: paths)
         let interrupted = try store.recoverInterrupted(); try store.prune(retention: settings.retention, keepAudio: settings.keepAudio)
         try store.removeOrphanedAudio()
-        history = try store.all(); latestText = history.first(where: { !$0.text.isEmpty })?.text ?? ""; latestOriginal = history.first(where: { !$0.rawText.isEmpty })?.rawText ?? ""
+        history = try store.all(); latestText = history.lastText; latestOriginal = history.lastOriginal
         // The first time, the totals start from what History still holds.
         if FileManager.default.fileExists(atPath: paths.stats.path) { stats = (try? JSONStore.load(DictationStats.self, from: paths.stats, fallback: DictationStats())) ?? DictationStats(history: history) }
         else { stats = DictationStats(history: history); try? JSONStore.save(stats, to: paths.stats) }
@@ -1611,8 +1611,7 @@ struct SheetWriting: Equatable {
     }
     /// The last dictation, for Home and the paste and copy keys, as History holds it now.
     private func refreshLatest() {
-        latestText = history.first(where: { !$0.text.isEmpty })?.text ?? ""
-        latestOriginal = history.first(where: { !$0.rawText.isEmpty })?.rawText ?? ""
+        latestText = history.lastText; latestOriginal = history.lastOriginal
     }
     func clearHistory() {
         guard !busy else { return }

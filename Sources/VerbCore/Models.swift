@@ -750,6 +750,26 @@ public struct DictationRecord: Codable, Identifiable, Equatable, Sendable {
     }
     public var wordCount: Int { text.split(whereSeparator: \.isWhitespace).count }
 }
+/// What the request keys do on this Mac without a model, as History names it in an entry's delivery.
+public enum MacAction {
+    public static let addedWord = "Added to the dictionary", remembered = "Kept in your instructions", searched = "Searched the web", files = "Files found", noFiles = "No files found"
+    public static let note = "New note", meetingStarted = "Meeting recording", meetingStopped = "Meeting stopped", meetingNotStarted = "Meeting not recorded"
+    /// Followed by the app's or the site's name.
+    public static let opened = "Opened "
+}
+extension DictationRecord {
+    /// An entry left by an action: its text is an app's name, a word or a list of files, not words to paste again.
+    public var isMacAction: Bool {
+        mode == .ask && ([MacAction.addedWord, MacAction.remembered, MacAction.searched, MacAction.files, MacAction.noFiles, MacAction.note,
+                          MacAction.meetingStarted, MacAction.meetingStopped, MacAction.meetingNotStarted].contains(delivery) || delivery.hasPrefix(MacAction.opened))
+    }
+}
+extension Sequence where Element == DictationRecord {
+    /// The last words written, newest first as History holds them, for Home and the paste and copy keys.
+    public var lastText: String { first { !$0.text.isEmpty && !$0.isMacAction }?.text ?? "" }
+    /// The last words as they were heard.
+    public var lastOriginal: String { first { !$0.rawText.isEmpty && !$0.isMacAction }?.rawText ?? "" }
+}
 public struct VerbError: LocalizedError, Sendable {
     public let message: String
     public var errorDescription: String? { message }
