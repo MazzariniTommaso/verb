@@ -435,6 +435,13 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Only then do the names read from the field go to it.
     public var writingStaysOnMac: Bool { cleanupProvider == .local || (cleanupProvider == .endpoint && EndpointPolicy.isOnThisMac(cleanupEndpoint)) }
     public var allowRemoteProcessing = false
+    /// These settings as work captured with them may still send: remote processing turned off in
+    /// `live` since then applies to it, and turned on since then gives it nothing.
+    public func limitingRemote(to live: Settings) -> Settings {
+        var limited = self
+        limited.allowRemoteProcessing = allowRemoteProcessing && live.allowRemoteProcessing
+        return limited
+    }
     public var style: WritingStyle = .natural
     /// What you wrote for the apps whose style is Custom, by bundle identifier.
     public var appPrompts: [String: String]?

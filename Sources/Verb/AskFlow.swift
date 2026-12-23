@@ -157,7 +157,7 @@ extension AppModel {
         RunLog.mark(record.id, "writing model start", snapshot.writerDescription)
         if snapshot.cleanupProvider == .local { try await writer.start() }
         if draft, let target {
-            let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"), trace: RunLog.tracer(record.id))
+            let text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), trace: RunLog.tracer(record.id))
             RunLog.mark(record.id, "writing model end", "answered")
             try Task.checkCancellation()
             let shaped = choice.style == .lowercase ? TextRules.chatCase(text, keep: Set(words.vocabulary.map(\.word)).union(AppModel.properNames(in: text))) : text
@@ -175,7 +175,7 @@ extension AppModel {
         answerTarget = field ? target : nil
         showAnswer(AnswerCard(request: request, streaming: true, canInsert: field))
         let card = answer?.id
-        let text = try await client.ask(system: system, user: user, settings: snapshot, key: Secrets.read("cleanup"), search: search, trace: RunLog.tracer(record.id), partial: { [weak self] so in
+        let text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), search: search, trace: RunLog.tracer(record.id), partial: { [weak self] so in
             Task { @MainActor in if let self, self.answer?.id == card { self.answer?.text = so } }
         })
         RunLog.mark(record.id, "writing model end", "answered")

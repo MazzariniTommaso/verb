@@ -4,6 +4,18 @@ import XCTest
 /// What Verb keeps on disk: files it can't fully read, the audio kept for Retry, the transforms
 /// it starts with and what it remembers of your corrections.
 final class DataTests: XCTestCase {
+    func testRemoteProcessingTurnedOffAppliesToWorkAlreadyCaptured() {
+        var captured = Settings(); captured.allowRemoteProcessing = true; captured.speechProvider = .endpoint
+        var live = captured
+        XCTAssertTrue(captured.limitingRemote(to: live).allowRemoteProcessing)
+        live.allowRemoteProcessing = false
+        let sending = captured.limitingRemote(to: live)
+        XCTAssertFalse(sending.allowRemoteProcessing)
+        XCTAssertEqual(sending.speechProvider, .endpoint, "everything else stays as it was captured")
+        // Turned on later, it gives no permission to work captured without it.
+        XCTAssertFalse(live.limitingRemote(to: captured).allowRemoteProcessing)
+    }
+
     func testHistoryOffersRetryOnlyWhereItDoesNoHarm() {
         func offered(_ mode: CaptureMode, _ status: SessionStatus, raw: String = "", delivery: String = "") -> Bool {
             DictationRecord(rawText: raw, mode: mode, status: status, delivery: delivery).offersRetry
