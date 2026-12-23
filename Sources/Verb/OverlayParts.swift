@@ -129,7 +129,11 @@ extension AppModel {
 
     /// × on the overlay, or Escape on its box: whatever it shows goes.
     func dismissOverlay() {
-        if answer != nil { closeAnswer(); return }
+        if answer != nil {
+            // Closed while a request is still on its way: it is cancelled with its box.
+            if writingRequest { cancel() }
+            closeAnswer(); return
+        }
         if blockedPressed != nil { blockedPressed = nil; flashOutcome?(); return }
         if let entry = pendingSuggestion { dismissSuggestion(entry); return }
         if canRestore { declineRestore(); return }

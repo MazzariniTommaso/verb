@@ -494,6 +494,8 @@ struct SheetWriting: Equatable {
     var busy: Bool { phase != .idle }
     /// A dictation is being written, so the next one is recorded behind it.
     var writingBehind: Bool { runningMode != nil || behindPreview }
+    /// A request is being written down or answered.
+    var writingRequest: Bool { runningMode == .ask && phase != .recording }
     /// For the renderer: a dictation is shown as still being written behind the recording.
     var behindPreview = false
     /// False while the interface is drawn alone, for snapshots and checks: no engine may start.

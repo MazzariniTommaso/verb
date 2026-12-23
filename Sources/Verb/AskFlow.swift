@@ -78,6 +78,7 @@ extension AppModel {
         case .findFiles(let query):
             setPhase(.polishing)
             let files = await FileSearch.find(query)
+            try Task.checkCancellation()
             answerTarget = nil
             showAnswer(AnswerCard(request: request, files: files, problem: files.isEmpty ? "No file matches “\(query)”." : nil))
             try done(files.map(\.lastPathComponent).joined(separator: "\n"), delivery: files.isEmpty ? MacAction.noFiles : MacAction.files, outcome: files.isEmpty ? .hint : .delivered,
@@ -172,6 +173,8 @@ extension AppModel {
             if snapshot.soundFeedback, outcome == .delivered { NSSound(named: "Pop")?.play() }
             return
         }
+        // A box closed while the model was starting stays closed.
+        try Task.checkCancellation()
         answerTarget = field ? target : nil
         showAnswer(AnswerCard(request: request, streaming: true, canInsert: field))
         let card = answer?.id
