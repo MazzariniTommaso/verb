@@ -277,6 +277,12 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     private var lateCopy: Task<Void, Never>?
     /// How many keys and clicks of yours have been seen: the difference says whether you did something.
     var userInput: () -> Int = { 0 }
+    /// While Verb waits for an app to copy the selection: what you had, for quitting to give back.
+    private var copying: (saved: [[NSPasteboard.PasteboardType: Data]], before: Int, holdsPaste: Bool, input: Int)?
+    /// The clipboard's count while it holds a password Verb put back and is going to clear.
+    private var passwordPutBack: Int?
+    /// Quitting has given the clipboard back: nothing writes on it after.
+    private var quit = false
     func copy(_ text: String) { lateCopy?.cancel(); NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string); pastedChangeCount = nil; previousClipboard = []; late = nil }
     func restoreClipboard() {
         guard let count = pastedChangeCount, NSPasteboard.general.changeCount == count else { pastedChangeCount = nil; late = nil; return }
@@ -285,13 +291,19 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         supply = nil; lastRead = nil; posted = nil; late = nil
         settle(saved)
     }
-    /// Quitting: the clipboard is given back now. A password is cleared instead, as nothing would be
-    /// left to clear it in a minute and a half.
+    /// Quitting: the clipboard is given back now, a paste's or a copy's under way. A password is
+    /// cleared instead, as nothing would be left to clear it in a minute and a half.
     func restoreClipboardForQuit() {
-        lateCopy?.cancel()
+        lateCopy?.cancel(); quit = true
         let board = NSPasteboard.general
-        guard previousClipboard.contains(where: { $0[Self.concealed] != nil }), pastedChangeCount == board.changeCount else { restoreClipboard(); return }
-        board.clearContents(); pastedChangeCount = nil; previousClipboard = []; supply = nil; late = nil
+        let saved = copying?.saved ?? previousClipboard
+        let holdsVerbs = copying.map { board.changeCount == $0.before ? $0.holdsPaste : userInput() == $0.input } ?? (pastedChangeCount == board.changeCount)
+        switch ClipboardAtQuit.step(holdsVerbs: holdsVerbs, savedIsPassword: saved.contains { $0[Self.concealed] != nil }, passwordPutBack: passwordPutBack == board.changeCount) {
+        case .leave: break
+        case .giveBack: Self.write(saved, to: board)
+        case .clear: board.clearContents()
+        }
+        copying = nil; pastedChangeCount = nil; previousClipboard = []; supply = nil; late = nil
     }
     /// What Verb put back is what you had copied: the next dictation needn't read it again. A
     /// password goes again after a minute and a half, as password managers clear it: putting it
@@ -300,6 +312,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         let board = NSPasteboard.general, count = board.changeCount
         known = (count, saved)
         guard saved.contains(where: { $0[Self.concealed] != nil }) else { return }
+        passwordPutBack = count
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 90_000_000_000)
             guard board.changeCount == count else { return }
@@ -494,6 +507,8 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         let copied = await Task { @MainActor () -> CopiedSelection in
             // The app copies in its own time; half a second is plenty. Nothing copied means nothing selected.
             var copied = CopiedSelection.nothing, yours = false
+            self.copying = (saved, before, pending, input)
+            defer { self.copying = nil }
             for _ in 0..<25 {
                 try? await Task.sleep(nanoseconds: 20_000_000)
                 guard board.changeCount != before else { continue }
@@ -502,7 +517,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
                 copied = yours ? .unasked : Self.selection(on: board, bundleID: target.bundleID)
                 break
             }
-            let putBack = { Self.write(saved, to: board); self.settle(saved) }
+            let putBack = { guard !self.quit else { return }; Self.write(saved, to: board); self.settle(saved) }
             let changed = board.changeCount != before
             if !yours, changed || pending { putBack() }
             // An app slow to copy gets the clipboard back all the same, when it does.

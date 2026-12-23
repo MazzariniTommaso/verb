@@ -129,6 +129,19 @@ public enum CopiedText {
     }
 }
 
+/// What quitting does with the clipboard: what you had is given back, or the clipboard is cleared
+/// where giving it back would leave a password there for good.
+public enum ClipboardAtQuit: Equatable, Sendable {
+    case leave, giveBack, clear
+    /// `holdsVerbs`: what is there is Verb's, a paste or a copy it asked for. `passwordPutBack`:
+    /// it is a password Verb put back and was going to clear.
+    public static func step(holdsVerbs: Bool, savedIsPassword: Bool, passwordPutBack: Bool) -> ClipboardAtQuit {
+        if passwordPutBack { return .clear }
+        guard holdsVerbs else { return .leave }
+        return savedIsPassword ? .clear : .giveBack
+    }
+}
+
 /// The watch for an app slower to copy than Verb waits: it gives the clipboard its contents back
 /// over that late copy, and never over one of yours.
 public enum LateCopy {

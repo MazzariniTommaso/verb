@@ -33,6 +33,13 @@ final class FieldTests: XCTestCase {
 
     let ordinary: (String) -> Bool = { ["domani", "il", "ciao", "e", "poi", "ok", "the", "report", "va", "vado", "cloud", "merge", "code", "verb", "mario"].contains($0) }
 
+    func testQuittingGivesTheClipboardBackAndLeavesNoPasswordOnIt() {
+        XCTAssertEqual(ClipboardAtQuit.step(holdsVerbs: true, savedIsPassword: false, passwordPutBack: false), .giveBack)
+        XCTAssertEqual(ClipboardAtQuit.step(holdsVerbs: true, savedIsPassword: true, passwordPutBack: false), .clear, "put back, nothing would be left to clear it")
+        XCTAssertEqual(ClipboardAtQuit.step(holdsVerbs: false, savedIsPassword: false, passwordPutBack: true), .clear, "it was waiting to be cleared")
+        XCTAssertEqual(ClipboardAtQuit.step(holdsVerbs: false, savedIsPassword: true, passwordPutBack: false), .leave, "what you copied yourself stays")
+    }
+
     func testDictationFitsTheTextAroundTheCursor() {
         XCTAssertEqual(FieldFormatting.adjust("Ciao Marco.", before: "", after: "", isOrdinary: ordinary), "Ciao Marco.")
         XCTAssertEqual(FieldFormatting.adjust("Domani ci vediamo.", before: "Allora,", after: "", isOrdinary: ordinary), " domani ci vediamo.")
