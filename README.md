@@ -41,7 +41,7 @@ Why it's worth a look if you write software:
 - **Code by voice.** In editors and terminals Verb reads the open project: “user id” becomes `userId`, “app model dot swift” becomes `AppModel.swift`, and in a terminal “tag index dot ts” becomes `@src/index.ts` for Claude Code.
 - **Ask, not only dictate.** Hold **⌥⌘** and ask: the writing model answers in the overlay's box, and the next question follows on from the last, for ten minutes after the box closes. The same keys take any request: Verb writes the reply you describe where the cursor is, or does it on the Mac (opens an app or a site, finds a file, adds a word to the dictionary).
 - **Nothing gets lost.** The raw transcript is saved before any rewriting, the clipboard is always given back, and a cancelled dictation can be restored for eight seconds. One of 15 seconds or more then stays in History, ready to retry.
-- **Readable codebase.** A pure-Swift core and engine with 308 tests, native SwiftUI and AppKit, a snapshot renderer for every screen, and scripted UI checks.
+- **Readable codebase.** A pure-Swift core and engine with 326 tests, native SwiftUI and AppKit, a snapshot renderer for every screen, and scripted UI checks.
 
 ## Contents
 
@@ -207,7 +207,7 @@ Start reading here:
 
 ```sh
 bash scripts/build.sh                    # release/Verb.app, signed ad hoc
-swift test                               # 308 tests: VerbCoreTests and VerbEngineTests
+swift test                               # 326 tests: VerbCoreTests and VerbEngineTests
 swift build -c release --product verb-check
 bash scripts/package.sh                  # release/Verb.dmg to share, about 10 MB
 ```
