@@ -49,7 +49,9 @@ public enum Assistant {
                 if Self.matches(word, selectionPatterns), !open { return .addSelection }
                 let first = word.prefix { !$0.isWhitespace && $0 != "'" && $0 != "’" }, elided = word.dropFirst(first.count).first.map { "'’".contains($0) } == true
                 let lower = first.lowercased()
-                if pronouns.contains(lower) || open && (prepositions.contains(lower) || elided && elidedPrepositions.contains(lower)) { continue }
+                // “Dell'Orto” is a name: its capital after the apostrophe says so, unless the whole word is in capitals.
+                let named = elided && word.dropFirst(first.count + 1).first?.isUppercase == true && word.contains(where: \.isLowercase)
+                if pronouns.contains(lower) || open && (prepositions.contains(lower) || elided && !named && elidedPrepositions.contains(lower)) { continue }
             }
             if !word.isEmpty, word.split(separator: " ").count <= 4 { return .addWord(word) }
         }
@@ -171,9 +173,9 @@ public enum Assistant {
     ])
     /// What stands for the selected text rather than being a word: “questo”, “this word”.
     static let selectionPatterns = patterns([
-        #"(?:quest|quell)[oaie](?:\s+(?:parola|nome|termine))?"#, #"(?:this|that|it)(?:\s+(?:word|name|term))?"#,
+        #"(?:quest|quell)[oaie](?:\s+(?:parola|nome|termine))?(?:\s+selezionat[oaie])?"#, #"(?:this|that|it)(?:\s+(?:word|name|term)|\s+selected(?:\s+(?:word|name|term|text))?)?"#,
         // Also the bare “selezionata”: what is left of “la parola selezionata” after the words that introduce a word.
-        #"(?:la\s+)?(?:selezione|parola\s+selezionata)|il\s+testo\s+selezionato|selezionat[oa]"#, #"(?:the\s+)?(?:selection|selected(?:\s+(?:word|text))?)"#,
+        #"(?:la\s+)?(?:selezione|parola\s+selezionata)|il\s+(?:testo|termine|nome)\s+selezionato|selezionat[oa]"#, #"(?:the\s+)?(?:selection|selected(?:\s+(?:word|name|term|text))?)"#,
     ])
     /// A phrase that opens with one of these is about something else, not a word for the dictionary.
     static let pronouns: Set<String> = ["così", "cosi", "questo", "questa", "questi", "queste", "quello", "quella", "quelli", "quelle", "ciò", "tutto", "tutta", "tutti", "tutte", "niente", "nulla", "qualcosa",

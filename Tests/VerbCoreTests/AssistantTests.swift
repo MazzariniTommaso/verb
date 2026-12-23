@@ -33,6 +33,29 @@ final class AssistantTests: XCTestCase {
         }
     }
 
+    func testTheSelectedTermIsTheSelection() {
+        for said in ["aggiungi questa parola selezionata al dizionario", "aggiungi il termine selezionato al dizionario", "aggiungi questo termine selezionato al dizionario", "aggiungi al dizionario il termine selezionato",
+                     "add this selected word to the dictionary", "add the selected term to the dictionary", "add the selected name to my dictionary", "add to the dictionary that selected text"] {
+            XCTAssertEqual(Assistant.intent(of: said), .addSelection, said)
+        }
+        // What only looks like it stays as it was.
+        XCTAssertEqual(Assistant.intent(of: "aggiungi il termine di pagamento al dizionario"), .addWord("il termine di pagamento"))
+        XCTAssertEqual(Assistant.intent(of: "add Term to the dictionary"), .addWord("Term"))
+        for said in ["aggiungi questa parola composta al dizionario", "add this text to the dictionary", "scrivi al cliente che il termine selezionato è venerdì", "write that the selected term is Friday"] {
+            XCTAssertEqual(Assistant.intent(of: said), .ask(said), said)
+        }
+    }
+
+    func testANameThatOpensWithAnElidedPrepositionIsAWord() {
+        XCTAssertEqual(Assistant.intent(of: "scrivi sempre Dell'Orto"), .addWord("Dell'Orto"))
+        XCTAssertEqual(Assistant.intent(of: "Scrivi sempre Dall’Aglio."), .addWord("Dall’Aglio"))
+        XCTAssertEqual(Assistant.intent(of: "scrivi sempre dell'orto con la O maiuscola"), .addWord("dell'Orto"))
+        // Capitals asked for, or everything in capitals, say nothing about a name.
+        for said in ["scrivi sempre all'inglese in maiuscolo", "SCRIVI SEMPRE ALL'INGLESE"] {
+            XCTAssertEqual(Assistant.intent(of: said), .ask(said), said)
+        }
+    }
+
     func testAWordInCapitalsIsAWord() {
         XCTAssertEqual(Assistant.intent(of: "aggiungi IT al dizionario"), .addWord("IT"))
         XCTAssertEqual(Assistant.intent(of: "add US to the dictionary"), .addWord("US"))
