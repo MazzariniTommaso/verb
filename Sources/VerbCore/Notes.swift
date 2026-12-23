@@ -83,6 +83,17 @@ public struct Utterance: Equatable, Sendable {
     public init(speaker: Speaker, start: Double, end: Double, text: String) { self.speaker = speaker; self.start = start; self.end = end; self.text = text }
 }
 
+/// The stretches of a meeting spent dictating into another app: what you said in them isn't part
+/// of the meeting.
+public enum MeetingSpans {
+    /// One dictation's stretch, from the keys going down to a second after they came up.
+    public static func span(from: Double, to: Double) -> ClosedRange<Double> { from...(to > from ? to + 1 : from) }
+    /// Your lines said outside every stretch.
+    public static func kept(_ lines: [Utterance], outside spans: [ClosedRange<Double>]) -> [Utterance] {
+        lines.filter { line in !spans.contains { $0.overlaps(line.start...max(line.start, line.end)) } }
+    }
+}
+
 /// The notes of a meeting recorded on this Mac: both sides in time order, and the document.
 public enum MeetingNotes {
     /// Both sides in time order. What the microphone caught of the others, played through the

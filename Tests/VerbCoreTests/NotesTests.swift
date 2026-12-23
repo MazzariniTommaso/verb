@@ -3,6 +3,18 @@ import XCTest
 
 /// Notes as Markdown files, and the notes of a meeting.
 final class NotesTests: XCTestCase {
+    func testWhatYouDictatedDuringAMeetingIsLeftOutAndNothingElse() throws {
+        XCTAssertEqual(MeetingSpans.span(from: 10, to: 14), 10...15, "a second past the keys coming up")
+        XCTAssertEqual(MeetingSpans.span(from: 10, to: 3), 10...10)
+        func line(_ start: Double, _ end: Double) -> Utterance { Utterance(speaker: .you, start: start, end: end, text: "\(start)") }
+        let lines = [line(2, 8), line(9, 11), line(12, 13), line(15, 16), line(20, 25)]
+        XCTAssertEqual(MeetingSpans.kept(lines, outside: [10...15]).map(\.start), [2, 20])
+        XCTAssertEqual(MeetingSpans.kept(lines, outside: []), lines)
+        // The spans are written in the meeting's own journal.
+        let spans = [MeetingSpans.span(from: 1, to: 2)]
+        XCTAssertEqual(try JSONDecoder().decode([ClosedRange<Double>].self, from: JSONEncoder().encode(spans)), spans)
+    }
+
     func testNotesAreMarkdownFilesInAFolder() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("verb-notes-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }

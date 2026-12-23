@@ -147,7 +147,6 @@ extension AppModel {
             meetingKind = settings.meetingTemplate; meetingNotes = ""
             var journal = MeetingJournal(started: Date()); journal.template = meetingKind
             journal.save(in: folder)
-            meetingDictations = []
             meeting = .recording(Date())
             menuChanged?()
             // Recording people is theirs to agree to; and a meeting with the microphone alone says so.
@@ -161,6 +160,7 @@ extension AppModel {
     }
 
     func stopMeeting() {
+        closeMeetingSpan()
         guard case .recording = meeting, let recording = meetingRecorder.stop() else { return }
         meetingEnded = nil
         saveMeetingNotes(in: recording.folder)
@@ -173,6 +173,7 @@ extension AppModel {
     /// Quitting: a meeting being recorded is closed and written down at the next launch, as one
     /// being written down is.
     func stopMeetingForQuit() {
+        closeMeetingSpan()
         guard case .recording = meeting, let recording = meetingRecorder.stop() else { return }
         saveMeetingNotes(in: recording.folder)
         closeJournal(recording)
@@ -280,7 +281,7 @@ extension AppModel {
             // that has audio and can't be written down fails the meeting, which keeps it for Retry.
             let others = both && !SpeechPCM.isEmpty(othersFile) ? try await utterances(of: othersFile, speaker: .others, share: 0.5..<1) : []
             // What you dictated during the meeting was for another app, not for the meeting.
-            let mine = you.filter { line in !meetingDictations.contains { $0.overlaps(line.start...max(line.start, line.end)) } }
+            let mine = MeetingSpans.kept(you, outside: MeetingJournal.load(from: recording.folder)?.dictations ?? [])
             let lines = MeetingNotes.merge(you: mine, others: others)
             // The note is in the language spoken, headings and labels included.
             let recognizer = NLLanguageRecognizer(); recognizer.processString(lines.map(\.text).joined(separator: " "))
@@ -396,6 +397,8 @@ struct MeetingJournal: Codable {
     var tries: Int?
     /// The kind of notes chosen for it.
     var template: String?
+    /// The stretches spent dictating into another app, left out of your side.
+    var dictations: [ClosedRange<Double>]?
     init(started: Date, duration: Double? = nil, othersPeak: Float? = nil) { self.started = started; self.duration = duration; self.othersPeak = othersPeak }
     private static func url(in folder: URL) -> URL { folder.appendingPathComponent("meeting.json") }
     static func load(from folder: URL) -> MeetingJournal? { (try? Data(contentsOf: url(in: folder))).flatMap { try? JSONDecoder().decode(MeetingJournal.self, from: $0) } }

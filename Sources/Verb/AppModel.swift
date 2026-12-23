@@ -316,7 +316,6 @@ struct SheetWriting: Equatable {
     weak var noteEditor: NoteEditing?
     let meetingRecorder = MeetingRecorder()
     /// Dictations made during a meeting, in seconds from its start: they stay out of its transcript.
-    var meetingDictations: [ClosedRange<Double>] = []
     private var dictationInMeeting: Double?
     /// Tells the menu bar that a meeting started or ended.
     var menuChanged: (() -> Void)?
@@ -1031,6 +1030,8 @@ struct SheetWriting: Equatable {
         do {
             let result = recorder.stop(); record.duration = result.duration; record.voiced = result.voiced; record.handsFree = handsFree ? true : nil
             recordingProblem = result.problem
+            // What the meeting hears from here on is the meeting's again, however long the answer takes.
+            closeMeetingSpan()
             RunLog.recorded(record.id, duration: result.duration, peak: result.peak, voiced: result.voiced)
             if let silent = silentMicrophone {
                 RunLog.dropped(record.id, "the microphone sent no sound"); try discard(record); status = silent; outcome = .failed; notify(silent); resetRecording(); return
@@ -1534,10 +1535,17 @@ struct SheetWriting: Equatable {
         // Not while keys for the next dictation wait to start: the microphone was opened for them.
         if !hotkeys.isPending { recorder.release(); preparedPosition = nil }
         endRecordingPhase()
-        if let from = dictationInMeeting, case .recording(let started) = meeting { meetingDictations.append(from...max(from, Date().timeIntervalSince(started) + 1)) }
-        dictationInMeeting = nil
+        closeMeetingSpan()
         ahead?.cancel(); ahead = nil; silenceLeft = nil; sessionSite = nil
         scheduleIdleUnload()
+    }
+    /// A dictation made while a meeting records is over: its stretch is kept in the meeting's journal.
+    func closeMeetingSpan() {
+        guard let from = dictationInMeeting else { return }
+        dictationInMeeting = nil
+        guard case .recording(let started) = meeting, let folder = meetingRecorder.folder, var journal = MeetingJournal.load(from: folder) else { return }
+        journal.dictations = (journal.dictations ?? []) + [MeetingSpans.span(from: from, to: Date().timeIntervalSince(started))]
+        journal.save(in: folder)
     }
     /// Everything is over: the recording and the writing, as when a voice edit, a request or a paste ends.
     func reset() {
