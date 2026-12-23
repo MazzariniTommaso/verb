@@ -1473,7 +1473,6 @@ struct SheetWriting: Equatable {
                     let body = RichText.html(fromMarkdown: output.trimmingCharacters(in: .whitespaces)).replacingOccurrences(of: String(SnippetVariables.cursorMark), with: "")
                     html = (text.hasPrefix(" ") ? "&nbsp;" : "") + SnippetVariables.reveal(body, secret: secret.map(RichText.escaped)) + (text.hasSuffix(" ") ? "&nbsp;" : "")
                 }
-                output = SnippetVariables.reveal(plain, secret: secret)
                 let holdsSecret = SnippetVariables.holdsSecret(plain)
                 record.text = SnippetVariables.withhold(plain); record.status = .completed; record.error = warning ?? note; record.processingSeconds = Date().timeIntervalSince(started)
                 if record.mode == .dictation { record.fixes = fixes }
@@ -1488,7 +1487,7 @@ struct SheetWriting: Equatable {
                     if let editedSelection, editor.selectedText != editedSelection { record.delivery = TextInserter.keptMoved }
                     else {
                         editor.insert(text); record.delivery = editor.delivery
-                        if editor.isNote { sheetWriting = SheetWriting(mode: record.mode, handsFree: handsFree, text: text) }
+                        if editor.isNote { sheetWriting = SheetWriting(mode: record.mode, handsFree: handsFree, text: holdsSecret ? SnippetVariables.withhold(placed) : text) }
                     }
                 } else {
                     // Kept rather than pasted: a dictation that may not have been meant, or one that

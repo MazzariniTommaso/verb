@@ -53,6 +53,8 @@ extension AppModel {
     /// keys are up, if it is still right before the cursor, and the new text takes its place. When
     /// nothing is sent to the app, the cursor goes back where it was.
     func replace(_ paste: PastedText, with text: String, html: String?, recording: () -> Bool, late: @escaping () -> Void) async throws -> String {
+        // As `insert` does, and before anything is selected: what you typed meanwhile would replace it.
+        _ = await inserter.lateCopy?.value
         guard try await inserter.keysReleased(recording: recording) else { return TextInserter.keysHeld }
         let now = TextTarget.capture(details: false)
         // Its age was checked when the keys went down.

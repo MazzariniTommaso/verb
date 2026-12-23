@@ -121,7 +121,7 @@ extension AppModel {
     }
 
     /// The selected text, read at key down or, where an app hides it, by copying it. `late` is the watch
-    /// over a copy the app hadn't made in time: true if it came after all.
+    /// over a copy the app hadn't made in time: true if there may have been a selection after all.
     private func selection(of target: TextTarget?, read: String?) async throws -> (found: CopiedSelection, late: Task<Bool, Never>?) {
         if let read, !read.isEmpty { return (.text(read), nil) }
         let length = target?.range?.length
@@ -174,8 +174,8 @@ extension AppModel {
             let text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), trace: RunLog.tracer(record.id))
             RunLog.mark(record.id, "writing model end", "answered")
             try Task.checkCancellation()
-            // An app's copy that comes late means something was selected after all. It is waited for here,
-            // while Escape is still Verb's, and before the paste takes the clipboard.
+            // An app's late copy, or a watch you stopped, leaves it possible that something was selected. Waited
+            // for here, while Escape is still Verb's, and before the paste takes the clipboard.
             let came = await late?.value == true
             try Task.checkCancellation()
             if !came {
@@ -207,7 +207,7 @@ extension AppModel {
             })
             RunLog.mark(record.id, "writing model end", "answered")
         }
-        // Nor does an answer offer Insert where the selection came late: known before Return is armed.
+        // Nor does an answer offer Insert where there may have been a selection: known before Return is armed.
         let came = await late?.value == true
         try Task.checkCancellation()
         if answer?.id == card {

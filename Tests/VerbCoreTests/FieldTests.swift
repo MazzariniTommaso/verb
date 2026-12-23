@@ -32,6 +32,12 @@ final class FieldTests: XCTestCase {
         XCTAssertEqual(LateCopy.step(changed: true, inputSeen: true), .stop, "your own copy stays on the clipboard, and isn't taken for the selection")
     }
 
+    func testAWatchThatStoppedLeavesDoubtAsOneThatSawTheCopyDoes() {
+        XCTAssertTrue(LateCopy.leavesDoubt(.putBack), "the app’s copy came: something was selected")
+        XCTAssertTrue(LateCopy.leavesDoubt(.stop), "you clicked: the copy can still come, unseen")
+        XCTAssertFalse(LateCopy.leavesDoubt(.wait), "two seconds and nothing: there was nothing to copy")
+    }
+
     func testOnlyWhatCanCopyCountsAsYourInput() {
         XCTAssertTrue(LateCopy.mayCopy(command: true, takenByVerb: false), "⌘C and ⌘X reach the app")
         XCTAssertFalse(LateCopy.mayCopy(command: false, takenByVerb: false), "typing and Return copy nothing")

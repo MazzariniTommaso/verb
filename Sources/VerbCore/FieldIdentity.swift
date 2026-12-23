@@ -150,14 +150,17 @@ public enum ClipboardAtQuit: Equatable, Sendable {
 }
 
 /// The watch for an app slower to copy than Verb waits: it gives the clipboard its contents back
-/// over that late copy, and never over one of yours. It also says the copy came, so that a text
-/// isn't then written where there was a selection after all.
+/// over that late copy, and never over one of yours. It also says whether there may have been a
+/// selection, so that a text isn't then written over it.
 public enum LateCopy {
     public enum Step: Equatable, Sendable { case wait, putBack, stop }
     /// Only a clipboard nothing has touched is watched: a later change is then the app's late copy.
     public static func isWatched(changed: Bool) -> Bool { !changed }
     /// What you had goes back over a late copy, except a password, which isn't written back later.
     public static func putsBack(holdsPassword: Bool) -> Bool { !holdsPassword }
+    /// Whether the watch, ending at this look, leaves it possible that something was selected: the app's
+    /// copy came, or you did something and it may still come unseen. One that only ran out found nothing.
+    public static func leavesDoubt(_ step: Step) -> Bool { step != .wait }
     /// Whether a key of yours may have put something on the clipboard: one pressed with ⌘ that
     /// reaches an app. Typing, Return and Escape copy nothing, and a key Verb takes reaches no app.
     /// A click always may.

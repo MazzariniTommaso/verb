@@ -281,8 +281,9 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     private(set) var replaced = LastPaste.Replaced.unknown
     /// Whether the last insert got as far as sending ⌘V to the app.
     private(set) var sentPaste = false
-    /// The watch for an app slow to copy the last selection asked for; true once that copy has come. Nil
-    /// when the last one left nothing to watch. It ends at the next thing Verb does with the clipboard.
+    /// The watch for an app slow to copy the last selection asked for; true when there may have been a
+    /// selection after all (see `LateCopy.leavesDoubt`). Nil when the last one left nothing to watch. It
+    /// ends at the next thing Verb does with the clipboard.
     private(set) var lateCopy: Task<Bool, Never>?
     /// How many clicks and ⌘ keys of yours have been seen: the difference says whether you may have copied something.
     var userInput: () -> Int = { 0 }
@@ -459,10 +460,11 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         // Otherwise a physical Control/Option/Fn modifier can alter Command-V. Someone holding the
         // keys to dictate again gets the paste as soon as they let go, however long that takes: only
         // keys that stay down with nothing being recorded end the wait (PasteWait).
-        guard try await keysReleased(recording: recording) else { return Self.keysHeld }
         // A copy asked for a moment ago may still be on its way: the watch ends before the paste takes the
-        // clipboard, which would stop it and leave that copy to land on the text.
+        // clipboard, which would stop it and leave that copy to land on the text. Waited for before the keys,
+        // so none is pressed between their check and ⌘V.
         _ = await lateCopy?.value
+        guard try await keysReleased(recording: recording) else { return Self.keysHeld }
         try Task.checkCancellation()
         guard target.stillMatches(requireSelection: requireSelection) else { return Self.keptMoved }
         // Accessibility can't tell whether a hidden selection moved: it is copied again, and the text
@@ -543,13 +545,12 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
                         if Task.isCancelled { return false }
                         // ⌘ held counts too: with secure input on, the keys themselves aren't seen.
                         commandSeen = commandSeen || Self.commandKeyDown
-                        switch LateCopy.step(changed: board.changeCount != now, inputSeen: commandSeen || self.userInput() != input) {
-                        case .wait: continue
-                        case .putBack: if putsBack { putBack() }; return true
-                        case .stop: return false
-                        }
+                        let step = LateCopy.step(changed: board.changeCount != now, inputSeen: commandSeen || self.userInput() != input)
+                        if step == .wait { continue }
+                        if step == .putBack, putsBack { putBack() }
+                        return LateCopy.leavesDoubt(step)
                     }
-                    return false
+                    return LateCopy.leavesDoubt(.wait)
                 }
             }
             return copied
