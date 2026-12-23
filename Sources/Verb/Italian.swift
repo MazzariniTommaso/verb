@@ -136,6 +136,8 @@ enum Italian {
         "Writing the meeting notes": "Scrivo le note della riunione",
         "Added to the dictionary": "Aggiunta al dizionario",
         "Meeting not recorded": "Riunione non registrata",
+        "No meeting to stop": "Nessuna riunione da terminare",
+        "No meeting is being recorded.": "Non c’è nessuna riunione in registrazione.",
         "A meeting is already being recorded.": "Stai già registrando una riunione.",
         "The last meeting is still being written. Try again when it’s done.": "Sto ancora scrivendo l’ultima riunione. Riprova quando ho finito.",
         "Say it again to do it: Verb doesn’t repeat actions from History.": "Ripetilo a voce: Verb non rifà le azioni dalla Cronologia.",

@@ -134,4 +134,8 @@ public enum MeetingStart {
         case .idle: !speechOnThisMac ? needsLocalSpeech : speechInstalled ? nil : needsSpeech
         }
     }
+    /// Why there is no meeting to stop; nil when one is being recorded.
+    public static func stopRefusal(meeting: OverlayFacts.Meeting) -> String? {
+        if case .recording = meeting { nil } else { "No meeting is being recorded." }
+    }
 }

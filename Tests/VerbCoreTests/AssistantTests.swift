@@ -364,6 +364,9 @@ final class MeetingWatchTests: XCTestCase {
         XCTAssertEqual(MeetingStart.refusal(meeting: .idle, speechOnThisMac: false, speechInstalled: true), MeetingStart.needsLocalSpeech, "with speech on a server, nothing is missing to download")
         XCTAssertEqual(MeetingStart.refusal(meeting: .idle, speechOnThisMac: false, speechInstalled: false), MeetingStart.needsLocalSpeech)
         XCTAssertEqual(MeetingStart.refusal(meeting: .idle, speechOnThisMac: true, speechInstalled: false), MeetingStart.needsSpeech)
+        XCTAssertNil(MeetingStart.stopRefusal(meeting: .recording))
+        XCTAssertEqual(MeetingStart.stopRefusal(meeting: .idle), "No meeting is being recorded.")
+        XCTAssertEqual(MeetingStart.stopRefusal(meeting: .writing), "No meeting is being recorded.")
     }
 
     func testACallIsOfferedOnceAndItsEndIsSaid() {

@@ -27,6 +27,7 @@ final class DataTests: XCTestCase {
         XCTAssertTrue(offered(.ask, .cancelled), "not yet written down: nothing says what it asks")
         XCTAssertFalse(offered(.ask, .completed, raw: "what is the capital of France?", delivery: "Answered"))
         XCTAssertFalse(offered(.ask, .failed, raw: "registra la riunione", delivery: MacAction.meetingNotStarted))
+        XCTAssertFalse(offered(.ask, .failed, raw: "ferma la riunione", delivery: MacAction.meetingNotStopped))
         XCTAssertFalse(offered(.ask, .failed, raw: "ricorda che firmo come Tom"))
         // A request about a selection isn't offered again: the selection isn't kept, only that there was one.
         var about = DictationRecord(rawText: "what does this mean?", mode: .ask, status: .failed)

@@ -856,7 +856,7 @@ public struct DictationRecord: Codable, Identifiable, Equatable, Sendable {
 /// What the request keys do on this Mac without a model, as History names it in an entry's delivery.
 public enum MacAction {
     public static let addedWord = "Added to the dictionary", remembered = "Kept in your instructions", searched = "Searched the web", files = "Files found", noFiles = "No files found"
-    public static let note = "New note", meetingStarted = "Meeting recording", meetingStopped = "Meeting stopped", meetingNotStarted = "Meeting not recorded"
+    public static let note = "New note", meetingStarted = "Meeting recording", meetingStopped = "Meeting stopped", meetingNotStarted = "Meeting not recorded", meetingNotStopped = "No meeting to stop"
     /// Followed by the app's or the site's name.
     public static let opened = "Opened "
 }
@@ -874,7 +874,7 @@ extension DictationRecord {
     }
     public var isMacAction: Bool {
         mode == .ask && ([MacAction.addedWord, MacAction.remembered, MacAction.searched, MacAction.files, MacAction.noFiles, MacAction.note,
-                          MacAction.meetingStarted, MacAction.meetingStopped, MacAction.meetingNotStarted].contains(delivery) || delivery.hasPrefix(MacAction.opened))
+                          MacAction.meetingStarted, MacAction.meetingStopped, MacAction.meetingNotStarted, MacAction.meetingNotStopped].contains(delivery) || delivery.hasPrefix(MacAction.opened))
     }
 }
 extension Sequence where Element == DictationRecord {
