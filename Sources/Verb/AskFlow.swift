@@ -131,7 +131,7 @@ extension AppModel {
     /// cursor is, as a dictation does; an answer appears in the card as it comes.
     private func answerWithModel(_ request: String, record: inout DictationRecord, target: TextTarget?, selected: String?, settings snapshot: Settings, library words: Library, started: Date) async throws {
         // Kept as a request that failed, with its words and recording, as when the model itself fails.
-        guard snapshot.cleanupProvider != .off else { throw VerbError(AppModel.writerNeeded) }
+        if let problem = writerProblem(snapshot) { throw NoWriter(problem: problem) }
         let site = sessionSite
         // What is selected is the subject of the request, read as the edit keys read it, by copying it where an app hides it.
         // It goes to any writer: choosing the keys with text selected is the choice to send it. It stays out of History.
@@ -228,6 +228,7 @@ extension AppModel {
         guard !busy else { return }
         let paste = pasteForm(card.text, bundleID: target.bundleID, site: SiteReader.site(of: target), settings: settings)
         closeAnswer()
+        forgetFailure()
         setPhase(.inserting)
         activeTask = Task { [weak self] in
             guard let self else { return }

@@ -82,6 +82,7 @@ extension AppModel {
         guard let paste = lastPaste, let element = now?.element, let cursor = now?.range,
               lastPasteVerdict(of: now, window: LastPaste.undoWindow) == .ready else { hint("Nothing to undo: the text changed after the paste."); return }
         guard let back = LastPaste.restored(after: paste.replaced) else { hint("The paste replaced text Verb can’t bring back. Press ⌘Z in the app."); return }
+        forgetFailure()
         let length = LastPaste.length(of: paste.text), start = cursor.location - length, restored = LastPaste.length(of: back)
         // Whether the field now holds what was there before. An app may say yes without doing it, or
         // leave what it wrote selected.

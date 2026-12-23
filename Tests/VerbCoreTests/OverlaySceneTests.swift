@@ -70,7 +70,7 @@ final class OverlaySceneTests: XCTestCase {
 
     func testEveryMessageHasOneActionAtMost() {
         let all: [OverlayFacts.Message] = [.cancelled, .notPasted, .failed(retry: true), .failed(retry: false), .blocked(.accessibility), .blocked(.secureInput), .blocked(.microphone),
-                                           .nothingHeard, .wordOffer, .escapeAgain, .stillWriting, .hint, .noWriter]
+                                           .nothingHeard, .wordOffer, .escapeAgain, .stillWriting, .hint, .noWriter(.off, wordsKept: true)]
         XCTAssertEqual(all.map(\.action), [.restore, nil, .retry, nil, .openSettings, nil, .openSettings, nil, .addWord, nil, nil, nil, .openModels])
     }
 

@@ -251,6 +251,7 @@ extension AppModel {
             return t.outcome(status) + ", " + t.count(latestText.split(whereSeparator: \.isWhitespace).count, "word", "words", "parola", "parole")
         case .copyOnly: return t("Not pasted: ", "Non incollata: ") + t.message(status)
         case .failed: return t("The dictation didn’t work. ", "La dettatura non è riuscita. ") + (notice.map { t.message($0) } ?? "")
+        case .noWriter(let problem, _): return t.message(problem.sentence)
         case .cancelled: return t("Cancelled", "Annullata")
         case .empty: return t("No speech heard", "Nessuna voce sentita")
         case .hint, .learned: return t.message(status)

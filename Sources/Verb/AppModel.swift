@@ -118,11 +118,14 @@ struct FailedMeeting: Identifiable, Equatable {
 
 /// How the last dictation ended, so the overlay can say so or stay quiet. `copyOnly` means the
 /// text was not pasted and waits as the last dictation, for the paste-last and copy keys.
-enum Outcome { case none, delivered, copyOnly, failed, cancelled, empty
+enum Outcome: Equatable { case none, delivered, copyOnly, failed, cancelled, empty
+    /// An edit or a request found no writing model to go to.
+    case noWriter(WriterProblem, wordsKept: Bool)
     /// A word went into the dictionary. `status` says which.
     case learned
     /// Something couldn't start, such as a voice edit with nothing selected. `status` says what.
     case hint
+    var isFailure: Bool { if case .noWriter = self { true } else { self == .failed } }
     static func of(delivery: String) -> Outcome { delivery.hasPrefix("Paste sent") || ["Written in your note", "Written on the practice sheet", "Written in Verb"].contains(delivery) ? .delivered : .copyOnly }
 }
 
@@ -376,7 +379,9 @@ struct SheetWriting: Equatable {
     @Published var latestOriginal = ""
     @Published var selectedRecord: UUID?
     @Published var speechInstalled = false
-    @Published var writerModels: [String] = []
+    @Published var writerModels: [String] = [] { didSet { writerModelsRead = true } }
+    /// The list was read at least once, so a model it lacks is known not to be there.
+    private var writerModelsRead = false
     @Published var downloadProgress: Double = 0
     @Published var downloadStatus = ""
     @Published var downloadingSpeech = false
@@ -510,6 +515,20 @@ struct SheetWriting: Equatable {
         case .harness: return settings.allowRemoteProcessing && harnessExecutable != nil && harnessCatalog?.models.contains(where: { $0.id == settings.harnessOptions.model }) == true
         }
     }
+    /// Why an edit or a request made now would have no writing model, if it would.
+    func writerProblem(_ settings: Settings) -> WriterProblem? {
+        WriterProblem.of(settings, ollamaInstalled: writer.available, localModels: writerModelsRead ? writerModels : nil,
+                         cliFound: settings.cleanupProvider == .harness && harnessExecutable != nil, cliModels: harnessCatalog?.models.map(\.id))
+    }
+    /// The keys went down for an edit with no writing model: one sentence, and the way to Models.
+    func sayNoWriter(_ problem: WriterProblem) {
+        guard !busy else { return }
+        status = problem.sentence; outcome = .noWriter(problem, wordsKept: false)
+        flashOutcome?()
+        Announcer.say(lang.message(problem.sentence))
+    }
+    /// Another action's ending: a Retry offered for an earlier dictation is no longer what the overlay means.
+    func forgetFailure() { keptRecording = false; failedID = nil }
     var activeMode: CaptureMode? { previewMode ?? activeRecord?.mode }
     /// A mode to draw the overlay in without a session, for the snapshot renderer.
     var previewMode: CaptureMode?
@@ -784,7 +803,7 @@ struct SheetWriting: Equatable {
         // Once it is all over, with the microphone closed: VoiceOver hears how it ended, and a
         // failure has a sound of its own.
         if value == .idle, old != .idle, services {
-            if outcome == .failed, (sessionSettings ?? settings).soundFeedback { NSSound(named: "Basso")?.play() }
+            if outcome.isFailure, (sessionSettings ?? settings).soundFeedback { NSSound(named: "Basso")?.play() }
             let said = announcement(lang)
             Task { try? await Task.sleep(nanoseconds: 200_000_000); Announcer.say(said) }
         }
@@ -937,8 +956,7 @@ struct SheetWriting: Equatable {
             guard edits != nil || KeyRole.action(for: mode, selection: selectionKind(of: target)) == .edit else { hint("Select some text first."); return }
             let most = RewriteBudget.maxWords(settings.cleanupProvider)
             if let text = edits?.text ?? target?.selection, text.split(whereSeparator: \.isWhitespace).count > most { hint("Select at most \(most) words for a voice edit."); return }
-            guard settings.cleanupProvider != .off else { hint("Choose a writing model in Models first."); notify("Enable a writing model in Models to use voice editing."); return }
-            guard writerReady else { hint("The writing model isn’t ready. Set it up in Models."); return }
+            if let problem = writerProblem(settings) { sayNoWriter(problem); return }
         }
         idleUnload?.cancel(); idleUnload = nil
         learner?.cancel(); learner = nil; pendingSuggestion = nil
@@ -1360,7 +1378,7 @@ struct SheetWriting: Equatable {
                     let useModel = snapshot.cleanupPolicy.usesModel(wordsCallForIt: TextRules.needsRefinement(cleaned), appStyle: choice.own ? style : nil)
                     let resting = writerRest.map { $0.until > Date() && $0.writer == snapshot.writerIdentity } ?? false
                     // A model on this Mac known not to be there is as good as none: no wait, no warning.
-                    let missing = snapshot.cleanupProvider == .local && (!writer.available || (!writerModels.isEmpty && !writerModels.contains(snapshot.cleanupModel)))
+                    let missing = snapshot.cleanupProvider == .local && writerProblem(snapshot) != nil
                     if useModel && snapshot.cleanupProvider != .off && style != .verbatim && !resting && !missing {
                         setPhase(.polishing)
                         stage = "writing model"
@@ -1501,8 +1519,8 @@ struct SheetWriting: Equatable {
                 keptRecording = record.mode != .command && record.audioName != nil
                 // Escape while it is written: the words stay in History, and Restore offers them for a few seconds.
                 if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept, target: target, settings: snapshot, library: words, terms: terms, code: code) }
-                let unanswered = record.mode == .ask && error.localizedDescription == AppModel.writerNeeded
-                status = cancelled ? (keptRecording ? "Cancelled · recording saved" : "Cancelled") : record.mode == .command ? "Couldn't apply the edit" : unanswered ? AppModel.writerNeeded : record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"; outcome = cancelled ? .cancelled : .failed
+                let unanswered = record.mode == .ask ? (error as? NoWriter)?.problem : nil
+                status = cancelled ? (keptRecording ? "Cancelled · recording saved" : "Cancelled") : record.mode == .command ? "Couldn't apply the edit" : unanswered?.sentence ?? (record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"); outcome = cancelled ? .cancelled : unanswered.map { .noWriter($0, wordsKept: !record.rawText.isEmpty) } ?? .failed
                 let kept = keptRecording ? " " + (snapshot.retention == .none ? AppModel.heldForRetry : AppModel.savedForRetry) : ""
                 if !cancelled { notify(error.localizedDescription + kept, onScreen: error.onScreen + kept) }
             }
@@ -1563,7 +1581,6 @@ struct SheetWriting: Equatable {
     static let savedForRetry = "The recording is saved. Retry it from History."
     /// The same with history off, where it is held in memory only.
     static let heldForRetry = "The recording is kept until your next dictation goes in, or until you quit. Retry it from History."
-    static let writerNeeded = "Choose a writing model in Models to ask Verb."
     func finalizeStorage(_ record: inout DictationRecord, settings snapshot: Settings) throws {
         // A dictation that failed or was cancelled keeps its recording for Retry, whatever the audio
         // setting; it expires with the other recordings.
@@ -1649,6 +1666,7 @@ struct SheetWriting: Equatable {
             flashOutcome?(); return
         }
         let target = TextTarget.capture(), text = latestText
+        forgetFailure()
         setPhase(.inserting)
         activeTask = Task {
             defer { reset() }
@@ -1757,9 +1775,9 @@ struct SheetWriting: Equatable {
         if ownEditor != nil { transformNote(index); return }
         guard let target = TextTarget.capture(includeSelection: true) else { hint("Select some text first."); return }
         guard !target.secure else { hint("Dictation is disabled in this sensitive field."); return }
-        guard settings.cleanupProvider != .off else { hint("Choose a writing model in Models first."); notify("Enable a writing model in Models to use voice editing."); return }
-        guard writerReady else { hint("The writing model isn’t ready. Set it up in Models."); return }
+        if let problem = writerProblem(settings) { sayNoWriter(problem); return }
         let transform = library.transforms[index], snapshot = settings, id = UUID()
+        forgetFailure()
         operation = id; rewrite = .transform(transform.name); setPhase(.polishing)
         activeTask = Task {
             defer { reset(); reloadHistory() }
@@ -1787,11 +1805,12 @@ struct SheetWriting: Equatable {
     /// everything in it when nothing is selected.
     func transformNote(_ index: Int) {
         guard !busy, library.transforms.indices.contains(index), let editor = ownEditor else { return }
-        guard settings.cleanupProvider != .off else { hint("Choose a writing model in Models first."); return }
+        if let problem = writerProblem(settings) { sayNoWriter(problem); return }
         if editor.selectedText.isEmpty { editor.selectAll() }
         let selection = editor.selectedText
         guard !selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { hint(editor.isNote ? "Write something in the note first." : "Write something first."); return }
         let transform = library.transforms[index], snapshot = settings, id = UUID()
+        forgetFailure()
         operation = id; rewrite = .transform(transform.name); setPhase(.polishing)
         activeTask = Task {
             defer { reset() }

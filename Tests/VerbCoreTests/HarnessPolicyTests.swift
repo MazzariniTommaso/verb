@@ -14,6 +14,41 @@ final class HarnessPolicyTests: XCTestCase {
         settings.harnessOptions.provider = .claude; XCTAssertEqual(settings.harnessOptions.model, "haiku")
         settings.harnessOptions.provider = .codex; XCTAssertEqual(settings.harnessOptions.model, "account-model")
     }
+    func testARequestOrAnEditWithNoUsableWriterNamesTheCause() {
+        var settings = Settings()
+        let model = settings.cleanupModel
+        func problem(ollama: Bool = true, local: [String]? = nil, cli: Bool = true, cliModels: [String]? = nil) -> WriterProblem? {
+            WriterProblem.of(settings, ollamaInstalled: ollama, localModels: local, cliFound: cli, cliModels: cliModels)
+        }
+        settings.cleanupProvider = .off
+        XCTAssertEqual(problem(), .off)
+        settings.cleanupProvider = .local
+        XCTAssertEqual(problem(ollama: false), .noOllama)
+        XCTAssertNil(problem(), "the list isn’t read yet: the call tries, and says what is wrong")
+        XCTAssertEqual(problem(local: []), .notDownloaded, "read, and the model isn’t there")
+        XCTAssertNil(problem(local: [model]))
+        settings.cleanupProvider = .endpoint; settings.cleanupEndpoint = "https://api.groq.com/openai/v1/chat/completions"; settings.hostedCleanupModel = "llama"
+        XCTAssertEqual(problem(), .remoteOff)
+        settings.allowRemoteProcessing = true
+        XCTAssertNil(problem())
+        settings.hostedCleanupModel = " "
+        XCTAssertEqual(problem(), .notSetUp)
+        settings.hostedCleanupModel = "llama"; settings.cleanupEndpoint = "not an address"
+        XCTAssertEqual(problem(), .notSetUp)
+        settings.allowRemoteProcessing = false; settings.cleanupEndpoint = "http://127.0.0.1:1234/v1/chat/completions"
+        XCTAssertNil(problem(), "a server on this Mac needs no permission")
+        settings.hostedCleanupModel = "gpt-oss:120b-cloud"
+        XCTAssertEqual(problem(), .remoteOff)
+        settings.cleanupProvider = .harness; settings.harnessOptions.model = "haiku"
+        XCTAssertEqual(problem(), .remoteOff)
+        settings.allowRemoteProcessing = true
+        XCTAssertEqual(problem(cli: false), .notSetUp)
+        XCTAssertNil(problem(), "the CLI’s models aren’t read yet")
+        XCTAssertNil(problem(cliModels: ["haiku"]))
+        XCTAssertEqual(problem(cliModels: ["sonnet"]), .notSetUp)
+        settings.harnessOptions.model = ""
+        XCTAssertEqual(problem(), .notSetUp)
+    }
     func testWhatAToolPrintedStaysOutOfTheMessage() {
         let failed = VerbError("The CLI failed (1).", detail: "  no access for /Users/anna\n")
         XCTAssertEqual(failed.message, "The CLI failed (1)."); XCTAssertEqual(failed.localizedDescription, "The CLI failed (1).")

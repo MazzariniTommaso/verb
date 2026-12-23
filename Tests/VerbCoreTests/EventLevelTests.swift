@@ -31,9 +31,15 @@ final class EventLevelTests: XCTestCase {
     func testAnActionThatWaitsForAnAnswerStays() {
         XCTAssertEqual(level { $0.message = .cancelled }, .decide)
         XCTAssertEqual(level { $0.message = .failed(retry: true) }, .decide)
-        XCTAssertEqual(level { $0.message = .failed(retry: false) }, .decide)
-        XCTAssertEqual(level { $0.message = .noWriter }, .decide)
+        XCTAssertEqual(level { $0.message = .noWriter(.notDownloaded, wordsKept: true) }, .decide)
         XCTAssertEqual(level { $0.answer = true }, .decide)
+    }
+
+    func testAMessageWithNothingToPressNeverWaitsForever() {
+        XCTAssertEqual(level { $0.message = .failed(retry: false) }, .read)
+        let all: [OverlayFacts.Message] = [.cancelled, .notPasted, .failed(retry: true), .failed(retry: false), .blocked(.accessibility), .blocked(.secureInput), .blocked(.microphone),
+                                           .nothingHeard, .wordOffer, .escapeAgain, .stillWriting, .hint, .noWriter(.off, wordsKept: false)]
+        for message in all where message.level == .decide { XCTAssertNotNil(message.action, "\(message)") }
     }
 
     func testTheBoxOutranksAMessage() {

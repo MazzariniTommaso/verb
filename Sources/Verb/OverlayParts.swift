@@ -54,7 +54,8 @@ extension AppModel {
         case .none: nil
         case .delivered: asSaid ? .hint : nil
         case .copyOnly: .notPasted
-        case .failed: status == AppModel.writerNeeded ? .noWriter : .failed(retry: keptRecording && failedID != nil)
+        case .failed: .failed(retry: keptRecording && failedID != nil)
+        case .noWriter(let problem, let wordsKept): .noWriter(problem, wordsKept: wordsKept)
         case .cancelled: canRestore ? .cancelled : nil
         case .empty: .nothingHeard
         case .hint, .learned: .hint
@@ -82,7 +83,8 @@ extension AppModel {
         case .escapeAgain: return t("Press Esc again to cancel", "Premi di nuovo Esc per annullare")
         case .stillWriting: return t("Still writing the last one · speak again in a moment", "Scrivo ancora la precedente · riprova tra un attimo")
         case .cancelled: return t("Dictation cancelled", "Dettatura annullata")
-        case .failed(let retry): return retry ? t("Didn’t work · recording saved", "Non riuscita · registrazione salvata") : t("Didn’t work · see Verb", "Non riuscita · vedi Verb")
+        // With nothing to retry, what failed: the status says it.
+        case .failed(let retry): return retry ? t("Didn’t work · recording saved", "Non riuscita · registrazione salvata") : t.message(status)
         case .blocked(let reason): return blockedSentence(reason, t)
         case .wordOffer:
             guard let entry = pendingSuggestion else { return "" }
@@ -101,7 +103,7 @@ extension AppModel {
             let reason = t.message(status).components(separatedBy: " · ").first ?? t("Not pasted", "Non incollata")
             guard let keys else { return reason }
             return reason + " · " + t("\(keys) pastes it", "\(keys) la incolla")
-        case .noWriter: return t("Choose a writing model to ask Verb. Your words are kept.", "Scegli un modello di scrittura per chiedere a Verb. Le parole sono salve.")
+        case .noWriter(let problem, let wordsKept): return t.message(problem.sentence) + (wordsKept ? t(" · your words are kept", " · le parole sono salve") : "")
         case .hint:
             if outcome == .delivered, asSaid { return t("Pasted as said: the writing model didn’t answer", "Incollata com’era: il modello di scrittura non ha risposto") }
             return t.message(status)

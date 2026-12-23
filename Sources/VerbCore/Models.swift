@@ -413,6 +413,56 @@ public extension Error {
     var onScreen: String { [localizedDescription, (self as? VerbError)?.detail].compactMap { $0 }.joined(separator: " ") }
 }
 
+/// Why a request or an edit has no writing model to go to.
+public enum WriterProblem: Equatable, Sendable {
+    /// No writing model is chosen.
+    case off
+    /// Verb's own model: Ollama isn't installed, or the model isn't downloaded.
+    case noOllama, notDownloaded
+    /// A server or a subscription, with remote processing off.
+    case remoteOff
+    /// A server without a model or a valid address, a CLI not found or no model chosen.
+    case notSetUp
+
+    /// `localModels` and `cliModels` are nil while not yet read: the call then tries, and says
+    /// what is wrong itself.
+    public static func of(_ settings: Settings, ollamaInstalled: Bool, localModels: [String]?, cliFound: Bool, cliModels: [String]?) -> WriterProblem? {
+        switch settings.cleanupProvider {
+        case .off: return .off
+        case .local:
+            if !ollamaInstalled { return .noOllama }
+            return localModels?.contains(settings.cleanupModel) == false ? .notDownloaded : nil
+        case .endpoint:
+            guard (try? EndpointPolicy.validate(settings.cleanupEndpoint, allowRemote: true)) != nil else { return .notSetUp }
+            let model = settings.hostedCleanupModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !model.isEmpty else { return .notSetUp }
+            let sends = !EndpointPolicy.isOnThisMac(settings.cleanupEndpoint) || EndpointPolicy.isCloudModel(model)
+            return sends && !settings.allowRemoteProcessing ? .remoteOff : nil
+        case .harness:
+            if !settings.allowRemoteProcessing { return .remoteOff }
+            let model = settings.harnessOptions.model
+            guard cliFound, !model.isEmpty else { return .notSetUp }
+            return cliModels?.contains(model) == false ? .notSetUp : nil
+        }
+    }
+    public var sentence: String {
+        switch self {
+        case .off: "No writing model is chosen"
+        case .noOllama: "Ollama isn’t installed"
+        case .notDownloaded: "The writing model isn’t downloaded"
+        case .remoteOff: "Remote processing is off"
+        case .notSetUp: "The writing model isn’t set up"
+        }
+    }
+}
+
+/// A request that found no writing model: the cause, typed, for the overlay's action.
+public struct NoWriter: LocalizedError, Sendable {
+    public let problem: WriterProblem
+    public var errorDescription: String? { problem.sentence }
+    public init(problem: WriterProblem) { self.problem = problem }
+}
+
 /// Where a meeting's summary is written: on this Mac, by a writer elsewhere that gets the
 /// transcript, or nowhere because no writer can be used.
 public enum SummaryRoute: Equatable, Sendable { case onThisMac, sentTo(String), none }

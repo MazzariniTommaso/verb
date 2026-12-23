@@ -31,8 +31,8 @@ public struct OverlayFacts: Equatable, Sendable {
         case stillWriting
         /// Anything else that has a sentence: a key that couldn't start, a word learned, a text pasted as said.
         case hint
-        /// A request with no writing model to answer it: its words are kept.
-        case noWriter
+        /// An edit or a request with no writing model to go to. `wordsKept`: something was said.
+        case noWriter(WriterProblem, wordsKept: Bool)
 
         public enum Action: Equatable, Sendable { case restore, retry, openSettings, addWord, openModels }
         public var action: Action? {
@@ -49,7 +49,9 @@ public struct OverlayFacts: Equatable, Sendable {
         /// How long it stays and whether it is kept in Activity.
         public var level: EventLevel {
             switch self {
-            case .cancelled, .failed, .noWriter: .decide
+            case .cancelled, .noWriter: .decide
+            // With nothing to press it is read and goes.
+            case .failed(let retry): retry ? .decide : .read
             case .notPasted, .blocked, .nothingHeard, .wordOffer, .escapeAgain, .stillWriting, .hint: .read
             }
         }

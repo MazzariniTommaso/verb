@@ -219,7 +219,7 @@ struct OutcomeIcon: View {
         case .delivered: Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(asSaid ? Palette.warning : Palette.success)
         // Not pasted: the text waits as the last dictation, which is no success.
         case .copyOnly: Image(systemName: "exclamationmark.circle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.warning)
-        case .failed: Image(systemName: "exclamationmark.triangle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.warning)
+        case .failed, .noWriter: Image(systemName: "exclamationmark.triangle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.warning)
         case .cancelled: Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textSecondary)
         case .empty: Image(systemName: "mic.slash").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.textSecondary)
         case .hint: Image(systemName: "hand.point.up.left").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.warning)
@@ -317,7 +317,8 @@ extension AppModel {
                 let reason = t.message(status).components(separatedBy: " · ").first ?? t("Not pasted", "Non incollata")
                 guard let paste = settings.keyOptions.pasteLast.map({ t.keys($0.label) }) else { return reason }
                 return reason + " · " + t("\(paste) pastes it", "\(paste) la incolla")
-            case .failed: return keptRecording ? t("Didn’t work · recording saved", "Non riuscita · registrazione salvata") : t("Didn’t work · see Verb", "Non riuscita · vedi Verb")
+            case .failed: return overlaySentence(.failed(retry: keptRecording && failedID != nil), t)
+            case .noWriter(let problem, let wordsKept): return overlaySentence(.noWriter(problem, wordsKept: wordsKept), t)
             case .cancelled: return t("Cancelled", "Annullata")
             case .empty: return t("No speech", "Nessuna voce")
             case .hint, .learned: return t.message(status)
