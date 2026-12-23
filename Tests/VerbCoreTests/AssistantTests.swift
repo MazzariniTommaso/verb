@@ -14,6 +14,30 @@ final class AssistantTests: XCTestCase {
         XCTAssertEqual(Assistant.intent(of: "aggiungi al dizionario C O M P"), .addWord("COMP"))
     }
 
+    func testThisAddsTheSelection() {
+        for said in ["Aggiungi questo al dizionario.", "aggiungi questa parola al dizionario", "add this to the dictionary", "add this word to my dictionary", "aggiungi la selezione al dizionario"] {
+            XCTAssertEqual(Assistant.intent(of: said), .addSelection, said)
+        }
+    }
+
+    func testTheSelectionIsAWordOnlyWhenShort() {
+        XCTAssertEqual(Assistant.word(fromSelection: " Composio. "), "Composio")
+        XCTAssertEqual(Assistant.word(fromSelection: "“Anna Maria Rossi”,"), "Anna Maria Rossi")
+        XCTAssertNil(Assistant.word(fromSelection: ""))
+        XCTAssertNil(Assistant.word(fromSelection: "  …  "))
+        XCTAssertNil(Assistant.word(fromSelection: "this is a whole sentence of text"))
+        XCTAssertNil(Assistant.word(fromSelection: "one\ntwo"))
+    }
+
+    func testOrdinaryPhrasesAreNotWords() {
+        // A preposition, a pronoun or “così” after “scrivi sempre” is how to write, not a word: the writer gets it.
+        for said in ["Scrivi sempre in inglese", "always write in English", "scrivi sempre così", "always spell it like this", "scrivi sempre tutto in maiuscolo", "aggiungi niente al dizionario"] {
+            XCTAssertEqual(Assistant.intent(of: said), .ask(said), said)
+        }
+        // Named as a word for the dictionary, a name keeps its first particle.
+        XCTAssertEqual(Assistant.intent(of: "aggiungi al dizionario Di Maio"), .addWord("Di Maio"))
+    }
+
     func testRememberGoesToTheInstructions() {
         XCTAssertEqual(Assistant.intent(of: "Ricorda che firmo come Tom"), .remember("Firmo come Tom."))
         XCTAssertEqual(Assistant.intent(of: "remember that my manager is Anna."), .remember("My manager is Anna."))

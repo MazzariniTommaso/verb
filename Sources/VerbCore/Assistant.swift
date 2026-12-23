@@ -4,6 +4,8 @@ import Foundation
 public enum AskIntent: Equatable, Sendable {
     /// Add a word to the dictionary: "aggiungi al dizionario Composio", "always spell Composio".
     case addWord(String)
+    /// "Aggiungi questo al dizionario", "add this to the dictionary": the word is what is selected.
+    case addSelection
     /// Keep something in the personal instructions: "ricorda che firmo come Tom".
     case remember(String)
     /// Open an app by name, a website, or the files that match.
@@ -35,8 +37,13 @@ public enum Assistant {
             }
             return nil
         }
-        if let phrase = capture(addWordPatterns) {
+        // “Aggiungi al dizionario …” names a word; “scrivi sempre …” may also say how to write, as “in inglese”.
+        for (patterns, open) in [(addWordPatterns, false), (spellingPatterns, true)] {
+            guard let phrase = capture(patterns) else { continue }
             let word = dictionaryWord(from: phrase)
+            if Self.matches(word, selectionPatterns), !open { return .addSelection }
+            let first = word.prefix { !$0.isWhitespace && $0 != "'" && $0 != "’" }.lowercased()
+            if pronouns.contains(first) || open && prepositions.contains(first) { continue }
             if !word.isEmpty, word.split(separator: " ").count <= 4 { return .addWord(word) }
         }
         if let fact = capture(rememberPatterns) {
@@ -90,6 +97,14 @@ public enum Assistant {
         return word
     }
 
+    /// The selection as a word for the dictionary: up to four words on one line, without the
+    /// punctuation around them; nil when it isn't one.
+    public static func word(fromSelection selection: String) -> String? {
+        let word = selection.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,;:!?…\"“”«»()'’‘")))
+        guard !word.isEmpty, !word.contains(where: \.isNewline), word.split(whereSeparator: \.isWhitespace).count <= 4 else { return nil }
+        return word
+    }
+
     /// A website said by name, "repubblica.it", "apple punto com", "github.com/verb": its address.
     static func siteURL(_ name: String) -> URL? {
         var host = name.lowercased().replacingOccurrences(of: #"\s+(?:punto|dot)\s+"#, with: ".", options: .regularExpression).replacingOccurrences(of: " ", with: "")
@@ -109,13 +124,27 @@ public enum Assistant {
     static let addWordPatterns = patterns([
         #"aggiungi\s+(?:al|nel)\s+(?:mio\s+)?dizionario\s+(?:la\s+parola\s+|il\s+nome\s+)?(.+)"#,
         #"aggiungi\s+(?:la\s+parola\s+|il\s+nome\s+)?(.+?)\s+(?:al|nel)\s+(?:mio\s+)?dizionario"#,
-        #"(?:scrivi|scrivimi)\s+sempre\s+(.+)"#,
         #"impara\s+(?:la\s+parola\s+|il\s+nome\s+)(.+)"#,
         #"add\s+(?:the\s+word\s+|the\s+name\s+)?(.+?)\s+to\s+(?:the\s+|my\s+)?dictionary"#,
         #"add\s+to\s+(?:the\s+|my\s+)?dictionary\s+(?:the\s+word\s+|the\s+name\s+)?(.+)"#,
-        #"always\s+(?:spell|write)\s+(.+)"#,
         #"learn\s+(?:the\s+word\s+|the\s+name\s+)(.+)"#,
     ])
+    static let spellingPatterns = patterns([
+        #"(?:scrivi|scrivimi)\s+sempre\s+(.+)"#,
+        #"always\s+(?:spell|write)\s+(.+)"#,
+    ])
+    /// What stands for the selected text rather than being a word: “questo”, “this word”.
+    static let selectionPatterns = patterns([
+        #"(?:quest|quell)[oaie](?:\s+(?:parola|nome|termine))?"#, #"(?:this|that|it)(?:\s+(?:word|name|term))?"#,
+        #"(?:la\s+)?(?:selezione|parola\s+selezionata)|il\s+testo\s+selezionato"#, #"(?:the\s+)?(?:selection|selected\s+(?:word|text))"#,
+    ])
+    /// A phrase that opens with one of these is about something else, not a word for the dictionary.
+    static let pronouns: Set<String> = ["così", "cosi", "questo", "questa", "questi", "queste", "quello", "quella", "quelli", "quelle", "ciò", "tutto", "tutta", "tutti", "tutte", "niente", "nulla", "qualcosa",
+                                        "mi", "ti", "ci", "vi", "si", "me", "te", "noi", "voi", "lui", "lei", "loro", "tu",
+                                        "this", "that", "these", "those", "it", "them", "him", "her", "me", "us", "you", "we", "they", "he", "she", "everything", "something", "anything", "nothing"]
+    static let prepositions: Set<String> = ["di", "a", "da", "in", "con", "su", "per", "tra", "fra", "senza", "del", "dello", "della", "dei", "degli", "delle", "al", "allo", "alla", "ai", "agli", "alle",
+                                            "dal", "dallo", "dalla", "dai", "dagli", "dalle", "nel", "nello", "nella", "nei", "negli", "nelle", "sul", "sullo", "sulla", "sui", "sugli", "sulle", "col", "coi", "come",
+                                            "on", "at", "to", "for", "with", "from", "of", "by", "about", "without", "before", "after", "into", "onto", "as", "like"]
     static let rememberPatterns = patterns([
         #"(?:ricorda|ricordati|ricordatevi|tieni\s+a\s+mente)\s+che\s+(.+)"#,
         #"(?:remember|keep\s+in\s+mind)\s+that\s+(.+)"#,

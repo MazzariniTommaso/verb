@@ -23,12 +23,21 @@ extension AppModel {
             status = message; outcome = result
             try keepAsk(&record, settings: snapshot)
         }
-        switch Assistant.intent(of: request) {
-        case .addWord(let word):
+        func add(_ word: String) throws {
             var updated = library
             let added = LibraryTransfer.merge([VocabularyEntry(word: word)], into: &updated.vocabulary, snippets: updated.snippets).added
             if added > 0 { library = updated }
             try done(word, delivery: MacAction.addedWord, outcome: .learned, status: added > 0 ? "“\(word)” is in the dictionary." : "“\(word)” was already in the dictionary.")
+        }
+        switch Assistant.intent(of: request) {
+        case .addWord(let word):
+            try add(word)
+            return
+        case .addSelection:
+            guard let word = Assistant.word(fromSelection: try await selection(of: target, read: selected)) else {
+                try discard(record); status = "Select the word first: four words at most."; outcome = .hint; return
+            }
+            try add(word)
             return
         case .remember(let fact):
             let before = settings.personalInstructions
@@ -84,6 +93,13 @@ extension AppModel {
         try await answerWithModel(request, record: &record, target: target, selected: selected, settings: snapshot, library: words, started: started)
     }
 
+    /// The selected text, read at key down or, where an app hides it, by copying it.
+    private func selection(of target: TextTarget?, read: String?) async throws -> String {
+        if let read, !read.isEmpty { return read }
+        guard let target, selectionKind(of: target) == .unknown else { return "" }
+        return try await inserter.copySelection(for: target) ?? ""
+    }
+
     /// What is selected where the keys went down, as the edit keys read it.
     func selectionKind(of target: TextTarget?) -> KeyRole.Selection {
         KeyRole.selection(text: target?.selection ?? "", cursorOnly: target?.range.map { $0.length == 0 } ?? false,
@@ -97,8 +113,7 @@ extension AppModel {
         let site = sessionSite
         // What is selected is the subject of the request, read as the edit keys read it, by copying it where an app hides it.
         // It goes to any writer: choosing the keys with text selected is the choice to send it. It stays out of History.
-        var selection = selected ?? ""
-        if selection.isEmpty, let target, selectionKind(of: target) == .unknown { selection = try await inserter.copySelection(for: target) ?? "" }
+        let selection = try await selection(of: target, read: selected)
         let selectionWords = selection.split(whereSeparator: \.isWhitespace).count
         if selectionWords > 0 { RunLog.mark(record.id, "selection read", "\(selectionWords) words") }
         // The answer never replaces a selection: it stays in the box, to copy.

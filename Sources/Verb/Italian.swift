@@ -132,6 +132,7 @@ enum Italian {
         "Recording the meeting": "Registro la riunione",
         "Writing the meeting notes": "Scrivo le note della riunione",
         "Added to the dictionary": "Aggiunta al dizionario",
+        "Select the word first: four words at most.": "Prima seleziona la parola: al massimo quattro parole.",
         "Kept in your instructions": "Tenuto nelle tue istruzioni",
         "Searched the web": "Cercato sul web",
         "No files found": "Nessun file trovato",
