@@ -1301,7 +1301,7 @@ struct SheetWriting: Equatable {
                                                          progress: progressReport(for: id, duration: record.duration))
                     workProgress = nil
                 }
-                else { result = try await client.transcribe(url: url, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("speech"), vocabulary: words.vocabulary) }
+                else { result = try await client.transcribe(url: url, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("speech"), vocabulary: words.vocabulary, stillAllowed: { await MainActor.run { self.settings.allowRemoteProcessing } }) }
                 try Task.checkCancellation()
                 RunLog.mark(id, "transcribed", "\(snapshot.speechProvider == .onDevice ? snapshot.localModel : snapshot.speechModel), audio \(String(format: "%.1f", record.duration)) s, speech took \(Int(result.seconds * 1000)) ms")
                 stage = "rules"

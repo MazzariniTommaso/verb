@@ -137,4 +137,14 @@ final class UploadTests: XCTestCase {
         let answer = try await ModelClient.within(5) { "ciao" }
         XCTAssertEqual(answer, "ciao")
     }
+
+    func testRemoteProcessingTurnedOffWhileTheAudioIsPreparedStopsTheUpload() async throws {
+        let aiff = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/english.aiff")
+        var settings = Settings()
+        settings.speechEndpoint = "https://speech.invalid/v1/audio/transcriptions"; settings.speechModel = "whisper"; settings.allowRemoteProcessing = true
+        do {
+            _ = try await ModelClient().transcribe(url: aiff, settings: settings, key: "", vocabulary: [], stillAllowed: { false })
+            XCTFail("nothing may be sent")
+        } catch { XCTAssertTrue(error.localizedDescription.hasPrefix("Remote processing is off."), error.localizedDescription) }
+    }
 }

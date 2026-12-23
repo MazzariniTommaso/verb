@@ -46,7 +46,9 @@ public final class ModelClient: @unchecked Sendable {
         guard data.count < 8_000_000 else { throw VerbError("The model response was unexpectedly large.") }
         return data
     }
-    public func transcribe(url: URL, settings: Settings, key: String, vocabulary: [VocabularyEntry]) async throws -> SpeechResult {
+    /// `stillAllowed` is remote processing as it is set at the moment of the upload: preparing the
+    /// audio takes long enough for it to be turned off.
+    public func transcribe(url: URL, settings: Settings, key: String, vocabulary: [VocabularyEntry], stillAllowed: @Sendable () async -> Bool = { true }) async throws -> SpeechResult {
         let endpoint = try EndpointPolicy.validate(settings.speechEndpoint, allowRemote: settings.allowRemoteProcessing)
         let upload = try await compactUpload(url)
         defer { if upload != url { try? FileManager.default.removeItem(at: upload) } }
@@ -64,6 +66,7 @@ public final class ModelClient: @unchecked Sendable {
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         if !key.isEmpty { request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
         request.httpBody = body
+        if !(await stillAllowed()) { _ = try EndpointPolicy.validate(settings.speechEndpoint, allowRemote: false) }
         let started = Date()
         struct Result: Decodable { let text: String; let language: String? }
         let result = try JSONDecoder().decode(Result.self, from: await send(request, via: Self.work))
