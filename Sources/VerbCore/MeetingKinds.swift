@@ -121,3 +121,16 @@ public struct MeetingWatch: Sendable {
     /// The meeting recorded is for this app's call.
     public mutating func recording(_ app: String) { recordedApp = app; endSaid = false; offered.insert(app) }
 }
+
+/// Whether a meeting can start being recorded.
+public enum MeetingStart {
+    public static let needsSpeech = "Meeting notes need the speech model on this Mac. Download it in Models."
+    /// Why it can't, in one sentence; nil when it can.
+    public static func refusal(meeting: OverlayFacts.Meeting, speechOnThisMac: Bool, speechInstalled: Bool) -> String? {
+        switch meeting {
+        case .recording: "A meeting is already being recorded."
+        case .writing: "The last meeting is still being written. Try again when it’s done."
+        case .idle: speechOnThisMac && speechInstalled ? nil : needsSpeech
+        }
+    }
+}

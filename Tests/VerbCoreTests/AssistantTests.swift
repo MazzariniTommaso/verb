@@ -337,6 +337,14 @@ final class CoachingTests: XCTestCase {
 
 /// Calls noticed by the apps that use the microphone, and the kinds of meeting notes.
 final class MeetingWatchTests: XCTestCase {
+    func testAMeetingThatCannotStartSaysWhy() {
+        XCTAssertNil(MeetingStart.refusal(meeting: .idle, speechOnThisMac: true, speechInstalled: true))
+        XCTAssertEqual(MeetingStart.refusal(meeting: .recording, speechOnThisMac: true, speechInstalled: true), "A meeting is already being recorded.")
+        XCTAssertEqual(MeetingStart.refusal(meeting: .writing, speechOnThisMac: true, speechInstalled: true), "The last meeting is still being written. Try again when it’s done.")
+        XCTAssertEqual(MeetingStart.refusal(meeting: .idle, speechOnThisMac: false, speechInstalled: true), MeetingStart.needsSpeech)
+        XCTAssertEqual(MeetingStart.refusal(meeting: .idle, speechOnThisMac: true, speechInstalled: false), MeetingStart.needsSpeech)
+    }
+
     func testACallIsOfferedOnceAndItsEndIsSaid() {
         var watch = MeetingWatch()
         XCTAssertNil(watch.update(calls: ["Zoom"], now: 0, recording: false))

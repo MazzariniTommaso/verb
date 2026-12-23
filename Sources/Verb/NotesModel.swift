@@ -133,9 +133,12 @@ extension AppModel {
     /// Where meeting recordings are kept, one folder each.
     var meetingsFolder: URL { paths.root.appendingPathComponent("Meetings", isDirectory: true) }
 
-    func startMeeting() {
-        guard meeting == .idle else { return }
-        guard settings.speechProvider == .onDevice, speechInstalled else { notify("Meeting notes need the speech model on this Mac. Download it in Models."); return }
+    /// Why no meeting is being recorded, when it isn't; nil once it is.
+    @discardableResult func startMeeting() -> String? {
+        if let reason = MeetingStart.refusal(meeting: meetingFact, speechOnThisMac: settings.speechProvider == .onDevice, speechInstalled: speechInstalled) {
+            if meeting == .idle { notify(reason) }
+            return reason
+        }
         let folder = meetingsFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: meetingsFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -153,7 +156,8 @@ extension AppModel {
                 hint("Recording your microphone only: the Mac's sound can't be recorded.")
                 notify(AppModel.othersMissing + " " + problem)
             } else { hint("Recording the meeting. Let the others know.") }
-        } catch { notify(error.localizedDescription) }
+            return nil
+        } catch { notify(error.localizedDescription); return error.localizedDescription }
     }
 
     func stopMeeting() {

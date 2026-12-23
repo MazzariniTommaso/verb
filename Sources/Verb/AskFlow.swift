@@ -81,7 +81,12 @@ extension AppModel {
             try done(request, delivery: MacAction.note, outcome: .delivered, status: "New note")
             return
         case .startMeeting:
-            startMeeting()
+            if let reason = startMeeting() {
+                record.text = request; record.status = .failed; record.error = reason; record.delivery = MacAction.meetingNotStarted
+                status = reason; outcome = .hint
+                try keepAsk(&record, settings: snapshot)
+                return
+            }
             try done(request, delivery: MacAction.meetingStarted, outcome: .delivered, status: "Recording the meeting")
             return
         case .stopMeeting:
