@@ -188,7 +188,7 @@ public final class HistoryStore {
             let url = record.audioName.flatMap(paths.audioURL)
             // Cut short before a quarter of a second was saved, with no words yet: nothing to play or retry.
             let bytes = url.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int } ?? 0
-            if record.text.isEmpty, record.rawText.isEmpty, bytes < 44 + 8000 { try delete(record); continue }
+            if record.text.isEmpty, record.heardText.isEmpty, bytes < 44 + 8000 { try delete(record); continue }
             // A recording cut short never had its sizes written: put them right, so it plays and retries.
             if let url { WAVRepair.repair(url) }
             record.status = .failed; record.error = "Processing was interrupted. Retry the saved audio."; try save(record)

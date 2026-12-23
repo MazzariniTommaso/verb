@@ -243,8 +243,8 @@ struct SheetWriting: Equatable {
         guard phase == .recording, var record = activeRecord, Date().timeIntervalSince(lastCheckpoint) >= 60, (sessionSettings ?? settings).retention != .none else { return }
         lastCheckpoint = Date()
         let words = livePreview.settled
-        guard !words.isEmpty, words != record.rawText else { return }
-        record.rawText = words; activeRecord = record
+        guard !words.isEmpty, words != record.checkpoint else { return }
+        record.checkpoint = words; activeRecord = record
         try? store.save(record)
     }
     /// Memory and processor use, for the Models page.
@@ -1144,7 +1144,7 @@ struct SheetWriting: Equatable {
         // Remote processing turned off in the meantime stays off for it too.
         var restored = kept.settings; restored.allowRemoteProcessing = kept.settings.allowRemoteProcessing && settings.allowRemoteProcessing
         // Cancelled once it was heard: those words go in as said, without hearing the recording or waiting for the writing model again.
-        let heard = kept.record.rawText.isEmpty ? nil : kept.record.rawText
+        let heard = kept.record.restorableTranscript
         if heard != nil { restored.cleanupProvider = .off }
         sessionSettings = restored; sessionLibrary = kept.library; sessionTerms = kept.terms; sessionCode = kept.code
         startedByVoice = kept.record.startedByVoice == true; outcome = .none; keptRecording = false
@@ -1275,7 +1275,7 @@ struct SheetWriting: Equatable {
                     try discard(record); status = "No speech detected"; outcome = .empty; return
                 }
                 guard !corrected.isEmpty else { throw VerbError("No words were recognized.") }
-                record.rawText = heard; record.language = result.language
+                record.rawText = heard; record.checkpoint = nil; record.language = result.language
                 // Persist the raw transcript BEFORE any optional rewriting.
                 if snapshot.retention != .none { try store.save(record) }
                 var output = corrected

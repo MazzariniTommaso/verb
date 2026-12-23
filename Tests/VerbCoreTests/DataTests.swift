@@ -4,6 +4,32 @@ import XCTest
 /// What Verb keeps on disk: files it can't fully read, the audio kept for Retry, the transforms
 /// it starts with and what it remembers of your corrections.
 final class DataTests: XCTestCase {
+    func testACheckpointIsNeverTakenForTheTranscript() throws {
+        var record = DictationRecord(duration: 120)
+        record.checkpoint = "the first minute of what was said"
+        XCTAssertNil(record.restorableTranscript, "Restore hears the whole recording again")
+        XCTAssertEqual(record.heardText, "the first minute of what was said")
+        XCTAssertEqual(record.rawText, "")
+        record.rawText = "the whole of what was said"
+        XCTAssertEqual(record.restorableTranscript, "the whole of what was said")
+        XCTAssertEqual(record.heardText, "the whole of what was said")
+        // An entry saved without one still opens.
+        let data = try JSONEncoder().encode(DictationRecord(rawText: "ciao"))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("checkpoint"))
+        XCTAssertNil(try JSONDecoder().decode(DictationRecord.self, from: data).checkpoint)
+    }
+
+    func testAnInterruptedRecordingKeepsItsCheckpointWords() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try HistoryStore(paths: try DataPaths(root: root))
+        var record = DictationRecord()
+        record.checkpoint = "words kept while it recorded"
+        try store.save(record)
+        XCTAssertEqual(try store.recoverInterrupted(), 1)
+        XCTAssertEqual(try store.all().first?.heardText, "words kept while it recorded")
+    }
+
     func testTheLastWordsSkipWhatAMacActionLeft() {
         let action = DictationRecord(rawText: "apri Slack", text: "Slack", mode: .ask, status: .completed, delivery: MacAction.opened + "Slack")
         let answer = DictationRecord(rawText: "capital of France?", text: "Paris.", mode: .ask, status: .completed, delivery: "Answered")

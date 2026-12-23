@@ -745,6 +745,13 @@ public struct DictationRecord: Codable, Identifiable, Equatable, Sendable {
     public var voiced: Double?
     /// What Verb put right in it: hesitations and repeats, dictionary corrections, snippets.
     public var fixes: Int?
+    /// What the live preview had heard of a long recording, kept each minute in case Verb stops.
+    /// Never the transcript: `rawText` is only ever the whole of it.
+    public var checkpoint: String?
+    /// The words heard so far, to show and to search: the transcript, or the preview's until there is one.
+    public var heardText: String { rawText.isEmpty ? checkpoint ?? "" : rawText }
+    /// The transcript Restore can paste without hearing the recording again; nil when it must be heard.
+    public var restorableTranscript: String? { rawText.isEmpty ? nil : rawText }
     public init(id: UUID = UUID(), createdAt: Date = Date(), duration: Double = 0, rawText: String = "", text: String = "", appName: String = "Verb", bundleID: String = "", language: String = "auto", engine: String = "", mode: CaptureMode = .dictation, status: SessionStatus = .recorded, audioName: String? = nil, error: String? = nil, processingSeconds: Double = 0, delivery: String = "", startedByVoice: Bool? = nil, handsFree: Bool? = nil, voiced: Double? = nil, fixes: Int? = nil) {
         self.id = id; self.createdAt = createdAt; self.duration = duration; self.rawText = rawText; self.text = text; self.appName = appName; self.bundleID = bundleID; self.language = language; self.engine = engine; self.mode = mode; self.status = status; self.audioName = audioName; self.error = error; self.processingSeconds = processingSeconds; self.delivery = delivery; self.startedByVoice = startedByVoice; self.handsFree = handsFree; self.voiced = voiced; self.fixes = fixes
     }

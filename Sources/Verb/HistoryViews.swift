@@ -13,7 +13,7 @@ struct HistoryView: View {
     @State private var dropping = false
 
     private var filtered: [DictationRecord] {
-        model.history.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) || $0.rawText.localizedCaseInsensitiveContains(search) || $0.appName.localizedCaseInsensitiveContains(search) }
+        model.history.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) || $0.heardText.localizedCaseInsensitiveContains(search) || $0.appName.localizedCaseInsensitiveContains(search) }
     }
     /// Entries grouped by day, newest first, like dated pages in a notebook.
     private var days: [(day: Date, records: [DictationRecord])] {
@@ -207,7 +207,7 @@ struct HistoryDetail: View {
     @State private var confirmClose = false
     private var failed: Bool { record.status == .failed || record.status == .cancelled }
     private var edited: Bool { !original && draft != record.text }
-    private var nothingToCopy: Bool { (original ? record.rawText : draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var nothingToCopy: Bool { (original ? record.heardText : draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private var audio: URL? {
         guard let name = record.audioName, let url = model.paths.audioURL(name), FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -224,11 +224,11 @@ struct HistoryDetail: View {
                 // Escape asks before throwing an edit away.
                 Button("") { if edited { confirmClose = true } else { dismiss() } }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             }
-            if !(record.text.isEmpty && record.rawText.isEmpty) {
+            if !(record.text.isEmpty && record.heardText.isEmpty) {
                 Segmented(title: t("Version", "Versione"), values: [false, true], selection: $original) { $0 ? t("Original transcript", "Trascrizione originale") : t("Final text", "Testo finale") }
                     .frame(maxWidth: 380)
             }
-            if record.text.isEmpty && record.rawText.isEmpty {
+            if record.text.isEmpty && record.heardText.isEmpty {
                 EmptyState(symbol: "waveform.slash", title: t("Nothing was transcribed", "Non è stato trascritto nulla"),
                            // One message, from what is actually true: with the audio, the engine's advice applies; without it, nothing can be retried.
                            detail: audio == nil ? t("The recording is no longer kept, so there is nothing to retry.", "La registrazione non è più conservata, quindi non c’è nulla da riprovare.")
@@ -238,7 +238,7 @@ struct HistoryDetail: View {
                     .background(Palette.surfaceSunken, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
             } else if original {
                 ScrollView {
-                    Text(record.rawText.isEmpty ? t("No transcript.", "Nessuna trascrizione.") : record.rawText)
+                    Text(record.heardText.isEmpty ? t("No transcript.", "Nessuna trascrizione.") : record.heardText)
                         .font(Typeface.display(TypeSize.reading)).lineSpacing(leading(TypeSize.reading, Leading.reading)).foregroundStyle(Palette.textPrimary)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(Space.md)
                 }
@@ -247,7 +247,7 @@ struct HistoryDetail: View {
             } else {
                 VerbEditor(text: $draft, serif: true, minHeight: 240, label: t("Dictation text", "Testo della dettatura"))
             }
-            if let error = record.error, !(record.text.isEmpty && record.rawText.isEmpty) { StatusLabel(text: t.message(error), symbol: "exclamationmark.triangle", tone: .warning).textSelection(.enabled) }
+            if let error = record.error, !(record.text.isEmpty && record.heardText.isEmpty) { StatusLabel(text: t.message(error), symbol: "exclamationmark.triangle", tone: .warning).textSelection(.enabled) }
             if failed && record.mode == .command {
                 Text(t("A voice edit can’t be retried from here: select the original text again and say your instruction.", "Una modifica a voce non si riprova da qui: seleziona di nuovo il testo originale e ripeti l’istruzione."))
                     .font(Typeface.text(TypeSize.footnote)).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
@@ -278,7 +278,7 @@ struct HistoryDetail: View {
                 }
                 Spacer()
                 if !nothingToCopy {
-                    Button { model.copy(original ? record.rawText : draft) } label: { Label(t("Copy", "Copia"), systemImage: "doc.on.doc") }
+                    Button { model.copy(original ? record.heardText : draft) } label: { Label(t("Copy", "Copia"), systemImage: "doc.on.doc") }
                         .buttonStyle(VerbButtonStyle(kind: .secondary))
                 }
                 // Done keeps an edit.
@@ -304,7 +304,7 @@ struct HistoryDetail: View {
             Button(t("Discard the edit", "Butta la modifica"), role: .destructive) { dismiss() }
             Button(t("Keep editing", "Continua a modificare"), role: .cancel) {}
         }
-        .onAppear { draft = record.text; if record.text.isEmpty && !record.rawText.isEmpty { original = true } }
+        .onAppear { draft = record.text; if record.text.isEmpty && !record.heardText.isEmpty { original = true } }
         // A retry that finished brings its text here, unless you were changing it.
         .onChange(of: record.text) { old, new in if draft == old { draft = new; if !new.isEmpty { original = false } } }
         .onDisappear { player?.stop() }
