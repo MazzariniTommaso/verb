@@ -17,6 +17,16 @@ final class LibraryTransferTests: XCTestCase {
         XCTAssertEqual(SnippetVariables.reveal("<p>" + String(SnippetVariables.secretMark) + "</p>", secret: RichText.escaped("a<b")), "<p>a&lt;b</p>")
     }
 
+    func testAPastedPasswordIsNotTheLastDictation() {
+        let mark = String(SnippetVariables.secretMark)
+        XCTAssertTrue(SnippetVariables.holdsSecret("Accesso: \(mark)."))
+        XCTAssertFalse(SnippetVariables.holdsSecret("Accesso: s3greto."), "only a clipboard marked as a password leaves the mark")
+        XCTAssertEqual(SnippetVariables.lastDictation("Ciao Marco.", before: "prima"), "Ciao Marco.")
+        XCTAssertEqual(SnippetVariables.lastDictation("Accesso: \(mark).", before: "prima"), "Accesso: .")
+        // Nothing but the password: the dictation before stays the last one.
+        XCTAssertEqual(SnippetVariables.lastDictation(" \(mark) ", before: "prima"), "prima")
+    }
+
     func testTheCursorStopsWhereTheSnippetSays() {
         let filled = SnippetVariables.fill("Gentile {cursore},\ngrazie. {cursor}")
         XCTAssertEqual(filled, "Gentile \u{E000},\ngrazie. ", "only the first cursor counts")

@@ -1474,9 +1474,13 @@ struct SheetWriting: Equatable {
                     html = (text.hasPrefix(" ") ? "&nbsp;" : "") + SnippetVariables.reveal(body, secret: secret.map(RichText.escaped)) + (text.hasSuffix(" ") ? "&nbsp;" : "")
                 }
                 output = SnippetVariables.reveal(plain, secret: secret)
+                let holdsSecret = SnippetVariables.holdsSecret(plain)
                 record.text = SnippetVariables.withhold(plain); record.status = .completed; record.error = warning ?? note; record.processingSeconds = Date().timeIntervalSince(started)
                 if record.mode == .dictation { record.fixes = fixes }
-                latestText = output; latestOriginal = record.rawText
+                latestText = SnippetVariables.lastDictation(plain, before: latestText); latestOriginal = record.rawText
+                // A password is remembered nowhere: nothing to edit or take back, no typed text, and no watch
+                // over the field it goes into, this one's or the last one's.
+                if holdsSecret { lastPaste = nil; hotkeys.typing.forget(); learner?.cancel(); learner = nil }
                 setPhase(.inserting)
                 if target?.pid == ProcessInfo.processInfo.processIdentifier, let editor = ownEditor {
                     // Verb's own fields, the notepad and the welcome's practice sheet among them, take
@@ -1505,11 +1509,11 @@ struct SheetWriting: Equatable {
                     }
                 }
                 RunLog.mark(id, record.delivery.hasPrefix("Paste sent") ? "paste sent" : "kept, not pasted")
-                if record.delivery.hasPrefix("Paste sent") { pastes += 1; if cursorBack == 0 { notePaste(text, delivery: record.delivery, target: target) } }
+                if record.delivery.hasPrefix("Paste sent") { pastes += 1; if cursorBack == 0, !holdsSecret { notePaste(text, delivery: record.delivery, target: target) } }
                 if cursorBack > 0, record.delivery.hasPrefix("Paste sent"), let target { inserter.moveCursorBack(cursorBack, in: target) }
-                if record.delivery.hasPrefix("Paste sent"), let target { hotkeys.typing.wrote(cursorBack > 0 ? String(text.dropLast(cursorBack)) : text, in: target.pid) }
+                if record.delivery.hasPrefix("Paste sent"), let target, !holdsSecret { hotkeys.typing.wrote(cursorBack > 0 ? String(text.dropLast(cursorBack)) : text, in: target.pid) }
                 // The words you retype in the next moments can teach the dictionary.
-                if record.mode == .dictation, record.delivery.hasPrefix("Paste sent"), snapshot.learnFromCorrections, let target, let location = target.range?.location {
+                if record.mode == .dictation, record.delivery.hasPrefix("Paste sent"), !holdsSecret, snapshot.learnFromCorrections, let target, let location = target.range?.location {
                     watchCorrections(pasted: text, target: target, location: location)
                 }
                 // A retry from History writes there: its text is in the entry, and on the paste key.

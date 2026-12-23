@@ -13,6 +13,16 @@ public enum SnippetVariables {
     public static let secretMark: Character = "\u{E001}"
     public static func reveal(_ text: String, secret: String?) -> String { text.replacingOccurrences(of: String(secretMark), with: secret ?? "") }
     public static func withhold(_ text: String) -> String { reveal(text, secret: nil) }
+    /// Whether a password from the clipboard is in this text: what is pasted then is not remembered as a
+    /// paste to edit or take back, nor as typed text.
+    public static func holdsSecret(_ text: String) -> Bool { text.contains(secretMark) }
+    /// The last dictation, for Home and the paste and copy keys: a password is left out of it, and
+    /// with nothing else said the one before stays.
+    public static func lastDictation(_ text: String, before: String) -> String {
+        guard holdsSecret(text) else { return text }
+        let kept = withhold(text)
+        return kept.allSatisfy(\.isWhitespace) ? before : kept
+    }
     public static let names = ["data", "ora", "giorno", "appunti", "cursore", "date", "time", "weekday", "clipboard", "cursor"]
     private static let pattern = try! NSRegularExpression(pattern: #"\{\s*(data|date|ora|time|giorno|weekday|appunti|clipboard|cursore|cursor)\s*\}"#, options: [.caseInsensitive])
 
