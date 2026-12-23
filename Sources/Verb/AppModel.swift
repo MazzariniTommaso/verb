@@ -1097,6 +1097,7 @@ struct SheetWriting: Equatable {
             // Nothing to hear: a moment's press, or quieter than −60 dBFS. Anything louder goes to
             // the speech engine, so a whisper or a quick “Sì” is written down.
             if result.duration < 0.25 || result.peak < 0.001 { RunLog.dropped(record.id, "too short or too quiet"); try discard(record); status = "No speech detected"; outcome = .empty; resetRecording(); return }
+            record.noteSelection(activeTarget?.selection)
             activeRecord = record
             anchorTask?.cancel(); anchorTarget()
             let pending = PendingRun(record: record, target: activeTarget, selectedText: activeTarget?.selection, session: captureSession(for: record), pastesAtTarget: pastesAtTarget)
@@ -1533,7 +1534,7 @@ struct SheetWriting: Equatable {
                 if !record.rawText.isEmpty, record.mode != .command { record.text = record.rawText; latestText = record.rawText; latestOriginal = record.rawText }
                 do { try finalizeStorage(&record, settings: snapshot) } catch { notify(error.localizedDescription) }
                 failedID = record.id
-                keptRecording = record.mode != .command && record.audioName != nil
+                keptRecording = record.offersRetry && record.audioName != nil
                 // Escape while it is written: the words stay in History, and Restore offers them for a few seconds.
                 if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept, target: target, settings: snapshot, library: words, terms: terms, code: code) }
                 let unanswered = record.mode == .ask ? (error as? NoWriter)?.problem : nil
@@ -1950,6 +1951,7 @@ struct SheetWriting: Equatable {
         guard var record = activeRecord else { return }
         record.duration = result.duration; record.voiced = result.voiced
         record.handsFree = handsFree ? true : nil
+        record.noteSelection(activeTarget?.selection)
         record.status = .failed; record.error = "Verb was closed during this dictation. Retry the saved audio."
         if (sessionSettings ?? settings).retention != .none { try? store.save(record) }
         else if let name = record.audioName, let url = paths.audioURL(name) { try? FileManager.default.removeItem(at: url) }

@@ -28,6 +28,19 @@ final class DataTests: XCTestCase {
         XCTAssertFalse(offered(.ask, .completed, raw: "what is the capital of France?", delivery: "Answered"))
         XCTAssertFalse(offered(.ask, .failed, raw: "registra la riunione", delivery: MacAction.meetingNotStarted))
         XCTAssertFalse(offered(.ask, .failed, raw: "ricorda che firmo come Tom"))
+        // A request about a selection isn't offered again: the selection isn't kept, only that there was one.
+        var about = DictationRecord(rawText: "what does this mean?", mode: .ask, status: .failed)
+        about.noteSelection("")
+        XCTAssertNil(about.aboutSelection)
+        XCTAssertTrue(about.offersRetry)
+        about.noteSelection("una frase privata")
+        XCTAssertFalse(about.offersRetry)
+        let stored = String(decoding: (try? JSONEncoder().encode(about)) ?? Data(), as: UTF8.self)
+        XCTAssertFalse(stored.contains("privata"))
+        XCTAssertEqual((try? JSONDecoder().decode(DictationRecord.self, from: Data(stored.utf8)))?.offersRetry, false)
+        var dictation = DictationRecord(status: .failed)
+        dictation.noteSelection("il testo che sostituisco")
+        XCTAssertTrue(dictation.offersRetry, "a dictation over a selection can always be written again")
     }
 
     func testACheckpointIsNeverTakenForTheTranscript() throws {

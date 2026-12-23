@@ -136,6 +136,7 @@ extension AppModel {
         // What is selected is the subject of the request, read as the edit keys read it, by copying it where an app hides it.
         // It goes to any writer: choosing the keys with text selected is the choice to send it. It stays out of History.
         let found = try await selection(of: target, read: selected), selection = found.selected
+        record.noteSelection(selection)
         let selectionWords = selection.split(whereSeparator: \.isWhitespace).count
         if selectionWords > 0 { RunLog.mark(record.id, "selection read", "\(selectionWords) words") }
         // The answer never replaces a selection: it stays in the box, to copy, and so it does where

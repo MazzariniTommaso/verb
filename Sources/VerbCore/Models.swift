@@ -839,6 +839,11 @@ public struct DictationRecord: Codable, Identifiable, Equatable, Sendable {
     /// What the live preview had heard of a long recording, kept each minute in case Verb stops.
     /// Never the transcript: `rawText` is only ever the whole of it.
     public var checkpoint: String?
+    /// A request was about a selection: only that it was, never the text.
+    public var aboutSelection: Bool?
+    public mutating func noteSelection(_ selection: String?) {
+        if mode == .ask, selection?.contains(where: { !$0.isWhitespace }) == true { aboutSelection = true }
+    }
     /// The words heard so far, to show and to search: the transcript, or the preview's until there is one.
     public var heardText: String { rawText.isEmpty ? checkpoint ?? "" : rawText }
     /// The transcript Restore can paste without hearing the recording again; nil when it must be heard.
@@ -858,13 +863,13 @@ public enum MacAction {
 extension DictationRecord {
     /// An entry left by an action: its text is an app's name, a word or a list of files, not words to paste again.
     /// Whether History offers Retry. A dictation can always be written again. A request only when it
-    /// didn't finish and is one for the writing model, so nothing on the Mac is done twice. A voice
-    /// edit needs its selection, which isn't kept.
+    /// didn't finish and is one for the writing model, so nothing on the Mac is done twice, and it was
+    /// not about a selection. A voice edit needs its selection. Neither selection is kept for that.
     public var offersRetry: Bool {
         switch mode {
         case .dictation: true
         case .command: false
-        case .ask: (status == .failed || status == .cancelled) && !isMacAction && (rawText.isEmpty || Assistant.isForWriter(rawText))
+        case .ask: (status == .failed || status == .cancelled) && !isMacAction && aboutSelection != true && (rawText.isEmpty || Assistant.isForWriter(rawText))
         }
     }
     public var isMacAction: Bool {
