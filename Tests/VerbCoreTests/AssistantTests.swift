@@ -27,6 +27,17 @@ final class AssistantTests: XCTestCase {
         for said in ["Aggiungi questo al dizionario.", "aggiungi questa parola al dizionario", "add this to the dictionary", "add this word to my dictionary", "aggiungi la selezione al dizionario"] {
             XCTAssertEqual(Assistant.intent(of: said), .addSelection, said)
         }
+        // “La parola selezionata” wherever it falls in the sentence.
+        for said in ["aggiungi la parola selezionata al dizionario", "aggiungi al dizionario la parola selezionata", "impara la parola selezionata", "aggiungi al dizionario il nome selezionato", "add the word selected to the dictionary", "add to the dictionary the word selected", "AGGIUNGI QUESTO AL DIZIONARIO"] {
+            XCTAssertEqual(Assistant.intent(of: said), .addSelection, said)
+        }
+    }
+
+    func testAWordInCapitalsIsAWord() {
+        XCTAssertEqual(Assistant.intent(of: "aggiungi IT al dizionario"), .addWord("IT"))
+        XCTAssertEqual(Assistant.intent(of: "add US to the dictionary"), .addWord("US"))
+        XCTAssertEqual(Assistant.intent(of: "scrivi sempre CI"), .addWord("CI"))
+        XCTAssertEqual(Assistant.intent(of: "always write it in all caps"), .ask("always write it in all caps"), "capitals asked for aren’t capitals said")
     }
 
     func testTheSelectionIsAWordOnlyWhenShort() {
@@ -40,7 +51,7 @@ final class AssistantTests: XCTestCase {
 
     func testOrdinaryPhrasesAreNotWords() {
         // A preposition, a pronoun or “così” after “scrivi sempre” is how to write, not a word: the writer gets it.
-        for said in ["Scrivi sempre in inglese", "always write in English", "scrivi sempre così", "always spell it like this", "scrivi sempre tutto in maiuscolo", "aggiungi niente al dizionario"] {
+        for said in ["scrivi sempre all'inglese", "scrivi sempre nell’altro modo", "scrivi sempre dell'orario", "scrivi sempre dall'inizio", "scrivi sempre sull'ultima riga", "Scrivi sempre in inglese", "always write in English", "scrivi sempre così", "always spell it like this", "scrivi sempre tutto in maiuscolo", "aggiungi niente al dizionario"] {
             XCTAssertEqual(Assistant.intent(of: said), .ask(said), said)
         }
         // Named as a word for the dictionary, a name keeps its first particle.

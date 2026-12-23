@@ -42,9 +42,15 @@ public enum Assistant {
         for (patterns, open) in [(addWordPatterns, false), (spellingPatterns, true)] {
             guard let phrase = capture(patterns) else { continue }
             let word = dictionaryWord(from: phrase)
-            if Self.matches(word, selectionPatterns), !open { return .addSelection }
-            let first = word.prefix { !$0.isWhitespace && $0 != "'" && $0 != "’" }.lowercased()
-            if pronouns.contains(first) || open && prepositions.contains(first) { continue }
+            // “IT”, “US” or “CI” said in capitals is that word, not a pronoun; not so when everything is in capitals.
+            let said = phrase.prefix { $0.isLetter }
+            let capitals = said.count > 1 && said.allSatisfy(\.isUppercase) && request.contains(where: \.isLowercase)
+            if !capitals {
+                if Self.matches(word, selectionPatterns), !open { return .addSelection }
+                let first = word.prefix { !$0.isWhitespace && $0 != "'" && $0 != "’" }, elided = word.dropFirst(first.count).first.map { "'’".contains($0) } == true
+                let lower = first.lowercased()
+                if pronouns.contains(lower) || open && (prepositions.contains(lower) || elided && elidedPrepositions.contains(lower)) { continue }
+            }
             if !word.isEmpty, word.split(separator: " ").count <= 4 { return .addWord(word) }
         }
         if let fact = capture(rememberPatterns) {
@@ -166,7 +172,8 @@ public enum Assistant {
     /// What stands for the selected text rather than being a word: “questo”, “this word”.
     static let selectionPatterns = patterns([
         #"(?:quest|quell)[oaie](?:\s+(?:parola|nome|termine))?"#, #"(?:this|that|it)(?:\s+(?:word|name|term))?"#,
-        #"(?:la\s+)?(?:selezione|parola\s+selezionata)|il\s+testo\s+selezionato"#, #"(?:the\s+)?(?:selection|selected\s+(?:word|text))"#,
+        // Also the bare “selezionata”: what is left of “la parola selezionata” after the words that introduce a word.
+        #"(?:la\s+)?(?:selezione|parola\s+selezionata)|il\s+testo\s+selezionato|selezionat[oa]"#, #"(?:the\s+)?(?:selection|selected(?:\s+(?:word|text))?)"#,
     ])
     /// A phrase that opens with one of these is about something else, not a word for the dictionary.
     static let pronouns: Set<String> = ["così", "cosi", "questo", "questa", "questi", "queste", "quello", "quella", "quelli", "quelle", "ciò", "tutto", "tutta", "tutti", "tutte", "niente", "nulla", "qualcosa",
@@ -175,6 +182,8 @@ public enum Assistant {
     static let prepositions: Set<String> = ["di", "a", "da", "in", "con", "su", "per", "tra", "fra", "senza", "del", "dello", "della", "dei", "degli", "delle", "al", "allo", "alla", "ai", "agli", "alle",
                                             "dal", "dallo", "dalla", "dai", "dagli", "dalle", "nel", "nello", "nella", "nei", "negli", "nelle", "sul", "sullo", "sulla", "sui", "sugli", "sulle", "col", "coi", "come",
                                             "on", "at", "to", "for", "with", "from", "of", "by", "about", "without", "before", "after", "into", "onto", "as", "like"]
+    /// Prepositions only before an apostrophe: “all'inglese”, while “All Blacks” is a name.
+    static let elidedPrepositions: Set<String> = ["all", "dell", "nell", "dall", "sull"]
     static let rememberPatterns = patterns([
         #"(?:ricorda|ricordati|ricordatevi|tieni\s+a\s+mente)\s+che\s+(.+)"#,
         #"(?:remember|keep\s+in\s+mind)\s+that\s+(.+)"#,
