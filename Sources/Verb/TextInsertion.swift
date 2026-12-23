@@ -275,6 +275,8 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     private(set) var sentPaste = false
     /// The watch for an app slow to copy; it ends at the next thing Verb does with the clipboard.
     private var lateCopy: Task<Void, Never>?
+    /// How many keys and clicks of yours have been seen: the difference says whether you did something.
+    var userInput: () -> Int = { 0 }
     func copy(_ text: String) { lateCopy?.cancel(); NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string); pastedChangeCount = nil; previousClipboard = []; late = nil }
     func restoreClipboard() {
         guard let count = pastedChangeCount, NSPasteboard.general.changeCount == count else { pastedChangeCount = nil; late = nil; return }
@@ -485,20 +487,24 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         let pending = pastedChangeCount == board.changeCount
         let saved = pending ? previousClipboard : snapshot(board)
         if pending { pastedChangeCount = nil; previousClipboard = []; supply = nil; lastRead = nil; posted = nil; late = nil }
-        let before = board.changeCount
+        let before = board.changeCount, input = userInput()
         guard Self.postCommand(CommandKeys.copy) else { if pending { Self.write(saved, to: board); settle(saved) }; return .unasked }
         // A task of its own, which a cancel doesn't reach: the app's copy may still be on its way, and
         // the clipboard is given back before Verb stops.
         let copied = await Task { @MainActor () -> CopiedSelection in
             // The app copies in its own time; half a second is plenty. Nothing copied means nothing selected.
-            var copied = CopiedSelection.nothing
+            var copied = CopiedSelection.nothing, yours = false
             for _ in 0..<25 {
                 try? await Task.sleep(nanoseconds: 20_000_000)
-                if board.changeCount != before { copied = Self.selection(on: board, bundleID: target.bundleID); break }
+                guard board.changeCount != before else { continue }
+                // Changed after a click or a key of yours, it may be your copy: left where it is.
+                yours = LateCopy.step(changed: true, inputSeen: self.userInput() != input) == .stop
+                copied = yours ? .unasked : Self.selection(on: board, bundleID: target.bundleID)
+                break
             }
             let putBack = { Self.write(saved, to: board); self.settle(saved) }
             let changed = board.changeCount != before
-            if changed || pending { putBack() }
+            if !yours, changed || pending { putBack() }
             // An app slow to copy gets the clipboard back all the same, when it does.
             if LateCopy.isWatched(changed: changed, holdsPassword: saved.contains { $0[Self.concealed] != nil }) {
                 let now = board.changeCount
@@ -507,8 +513,9 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
                     for _ in 0..<40 {
                         try? await Task.sleep(nanoseconds: 50_000_000)
                         if Task.isCancelled { return }
+                        // ⌘ held counts too: with secure input on, the keys themselves aren't seen.
                         commandSeen = commandSeen || Self.commandKeyDown
-                        switch LateCopy.step(changed: board.changeCount != now, commandSeen: commandSeen) {
+                        switch LateCopy.step(changed: board.changeCount != now, inputSeen: commandSeen || self.userInput() != input) {
                         case .wait: continue
                         case .putBack: putBack(); return
                         case .stop: return

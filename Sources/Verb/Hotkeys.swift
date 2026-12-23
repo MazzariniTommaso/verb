@@ -245,11 +245,15 @@ import VerbCore
         }
     }
 
+    /// The keys and clicks of yours seen so far, Verb's own left out.
+    private(set) var inputCount = 0
+
     /// Whether the dictation keys are down, started or about to start.
     private var dictationDown: Bool { held == .dictation || pending?.mode == .dictation || heldKey == .dictation }
 
     /// True when the event is Verb's and must not reach the app in front.
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Bool {
+        if type == .keyDown { inputCount += 1 }
         guard !suspended else { return false }
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .flagsChanged { return modifiersChanged(KeyModifiers(event.flags), key: key) }
@@ -294,7 +298,7 @@ import VerbCore
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { if let self { action(self) } } }
     }
     /// A click anywhere.
-    fileprivate func clicked() { typing.forget(); onAnyOtherKey?() }
+    fileprivate func clicked() { inputCount += 1; typing.forget(); onAnyOtherKey?() }
 
     /// Follows the modifiers held on their own. A binding starts after a short wait, so a quick
     /// shortcut that begins with the same keys never starts it, and ends when its keys come up.

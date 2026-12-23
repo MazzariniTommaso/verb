@@ -135,6 +135,7 @@ public enum LateCopy {
     public enum Step: Equatable, Sendable { case wait, putBack, stop }
     /// Only a clipboard nothing has touched is watched. A password isn't put back later.
     public static func isWatched(changed: Bool, holdsPassword: Bool) -> Bool { !changed && !holdsPassword }
-    /// At each look. A change after ⌘ was seen down since the watch began is taken for your own ⌘C.
-    public static func step(changed: Bool, commandSeen: Bool) -> Step { !changed ? .wait : commandSeen ? .stop : .putBack }
+    /// At each look, from the moment Verb asks for the copy. Once you click or press a key, what the
+    /// clipboard holds may be your own copy: it is neither read as the selection nor written over.
+    public static func step(changed: Bool, inputSeen: Bool) -> Step { inputSeen ? .stop : changed ? .putBack : .wait }
 }

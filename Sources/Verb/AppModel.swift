@@ -610,6 +610,7 @@ struct SheetWriting: Equatable {
         }
         // The microphone opens as the dictation keys go down, so the first word is heard.
         // Any other app is asked as the keys go down, while the dictation is still to start.
+        inserter.userInput = { [weak self] in self?.hotkeys.inputCount ?? 0 }
         hotkeys.onPending = { [weak self] mode in StartLog.pending(mode); self?.prepareMicrophone(mode); if let front = NSWorkspace.shared.frontmostApplication { FieldReach.wake(front) } }
         hotkeys.onAbandon = { [weak self] in self?.recorder.release(); self?.preparedPosition = nil }
         hotkeys.onOtherKey = { [weak self] in self?.abandonUnspoken() }
