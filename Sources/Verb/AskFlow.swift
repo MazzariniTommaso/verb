@@ -141,7 +141,7 @@ extension AppModel {
         // The answer never replaces a selection: it stays in the box, to copy, and so it does where
         // there may be one, as when an editor copies a line that may be only the cursor's.
         let field = (target.map { $0.verdict != .none && !$0.secure } ?? false) && found.isSurelyEmpty
-        let draft = Assistant.isDraft(request) && field && snapshot.autoInsert
+        let delivery = Assistant.delivery(of: request, field: field, autoInsert: snapshot.autoInsert, bundleID: target?.bundleID ?? "")
         // What is on screen stays on this Mac: only a model on this Mac reads it.
         let local = snapshot.writingStaysOnMac
         let near = local ? target.flatMap { FieldContext.nearbyText($0) } : nil
@@ -152,13 +152,13 @@ extension AppModel {
         // A question asked with the box open, or soon after it closed, follows on from the ones before it.
         let earlier = memory.earlier(boxOpen: answer != nil, now: Date())
         // The answer shown in the box may look things up on the web with Claude Code; a draft written at the cursor never does.
-        let search = !draft && HarnessPolicy.answersMaySearch(snapshot)
-        let system = Assistant.systemPrompt(personal: snapshot.personalInstructions, place: draft ? place : nil, style: draft ? style : nil, hasContext: near != nil || screen != nil, conversation: !earlier.isEmpty, hasSelection: selectionWords > 0, search: search)
+        let search = !delivery.writes && HarnessPolicy.answersMaySearch(snapshot)
+        let system = Assistant.systemPrompt(personal: snapshot.personalInstructions, place: delivery.writes ? place : nil, style: delivery.writes ? style : nil, hasContext: near != nil || screen != nil, conversation: !earlier.isEmpty, hasSelection: selectionWords > 0, search: search)
         let user = Assistant.userMessage(request: request, near: near, screen: screen, earlier: earlier, selection: selection, selectionLimit: RewriteBudget.maxWords(snapshot.cleanupProvider))
         setPhase(.polishing)
         RunLog.mark(record.id, "writing model start", snapshot.writerDescription)
         if snapshot.cleanupProvider == .local { try await writer.start() }
-        if draft, let target {
+        if delivery.atCursor, let target {
             let text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), trace: RunLog.tracer(record.id))
             RunLog.mark(record.id, "writing model end", "answered")
             try Task.checkCancellation()
@@ -176,8 +176,8 @@ extension AppModel {
         }
         // A box closed while the model was starting stays closed.
         try Task.checkCancellation()
-        answerTarget = field ? target : nil
-        showAnswer(AnswerCard(request: request, streaming: true, canInsert: field))
+        answerTarget = delivery.canInsert ? target : nil
+        showAnswer(AnswerCard(request: request, streaming: true, canInsert: delivery.canInsert))
         let card = answer?.id
         let text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), search: search, trace: RunLog.tracer(record.id), partial: { [weak self] so in
             Task { @MainActor in if let self, self.answer?.id == card { self.answer?.text = so } }
@@ -211,6 +211,15 @@ extension AppModel {
         }
     }
 
+    /// A file a request found: opened, or shown in the Finder when opening it would run it.
+    static func openFound(_ url: URL) {
+        let file = (try? URL(resolvingAliasFileAt: url)) ?? url
+        let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isExecutableKey])
+        if FoundFile.isProgram(pathExtension: file.pathExtension, isDirectory: values?.isDirectory == true, isExecutable: values?.isExecutable == true) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else { NSWorkspace.shared.open(url) }
+    }
+
     // MARK: The card
 
     func showAnswer(_ card: AnswerCard) {
@@ -221,7 +230,7 @@ extension AppModel {
     /// Return in the card: the answer goes where the request was made, or, with no field, on the clipboard.
     func useAnswer() {
         guard let card = answer, !card.streaming else { return }
-        if let first = card.files.first { NSWorkspace.shared.open(first); closeAnswer(); return }
+        if let first = card.files.first { AppModel.openFound(first); closeAnswer(); return }
         guard !card.text.isEmpty else { closeAnswer(); return }
         guard card.canInsert, let target = answerTarget else { copyAnswer(); return }
         // Busy: the card stays, and Return works again once the writing is over.

@@ -529,10 +529,8 @@ struct AnswerBoxBody: View {
 }
 
 enum AnswerText {
-    /// Bold, italic, code and links as they read; list marks stay as written.
-    static func rendered(_ markdown: String) -> AttributedString {
-        (try? AttributedString(markdown: markdown, options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(markdown)
-    }
+    /// Bold, italic, code and web links as they read; list marks stay as written.
+    static func rendered(_ markdown: String) -> AttributedString { AnswerLinks.rendered(markdown) }
 }
 
 /// A file found by a request: its icon, name and folder; a click opens it.
@@ -542,7 +540,7 @@ private struct FileRow: View {
     @State private var hovering = false
     var body: some View {
         let ink = OverlayInk.standard
-        Button { NSWorkspace.shared.open(url) } label: {
+        Button { AppModel.openFound(url) } label: {
             HStack(spacing: Space.sm) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 20, height: 20).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {

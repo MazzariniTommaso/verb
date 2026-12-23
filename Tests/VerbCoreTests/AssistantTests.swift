@@ -411,4 +411,44 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertTrue(url.absoluteString.hasPrefix("https://github.com/MazzariniTommaso/verb/issues/new?"))
         XCTAssertLessThan(Diagnostics.issueURL(title: "x", body: String(repeating: "a", count: 20_000))!.absoluteString.count, 7000)
     }
+
+    func testADraftForATerminalWaitsInTheBox() {
+        func delivery(_ request: String, field: Bool = true, autoInsert: Bool = true, in app: String = "com.apple.mail") -> Assistant.Delivery {
+            Assistant.delivery(of: request, field: field, autoInsert: autoInsert, bundleID: app)
+        }
+        XCTAssertEqual(delivery("scrivi che arrivo tardi"), Assistant.Delivery(writes: true, atCursor: true, canInsert: true))
+        XCTAssertEqual(delivery("scrivi il comando per la lista dei file", in: "com.apple.Terminal"), Assistant.Delivery(writes: true, atCursor: false, canInsert: false), "a pasted line can run")
+        XCTAssertEqual(delivery("write a commit message", autoInsert: false, in: "com.googlecode.iterm2"), Assistant.Delivery(writes: false, atCursor: false, canInsert: false))
+        XCTAssertEqual(delivery("quanto dista la luna?", in: "com.apple.Terminal"), Assistant.Delivery(writes: false, atCursor: false, canInsert: true), "an answer you chose to insert")
+        XCTAssertEqual(delivery("scrivi che arrivo tardi", field: false), Assistant.Delivery(writes: false, atCursor: false, canInsert: false))
+    }
+
+    func testAnswerLinksOpenOnlyTheWebAndSayWhere() {
+        func drawn(_ markdown: String) -> String { String(AnswerLinks.rendered(markdown).characters) }
+        func links(_ markdown: String) -> [String] { AnswerLinks.rendered(markdown).runs.compactMap { $0.link?.absoluteString } }
+        XCTAssertEqual(drawn("Vedi [il sito](https://verb.app/docs)."), "Vedi il sito (verb.app).")
+        XCTAssertEqual(links("Vedi [il sito](https://verb.app/docs)."), ["https://verb.app/docs"])
+        for other in ["[apri](file:///Applications/Calculator.app)", "[apri](x-apple.systempreferences:com.apple.preference)", "[apri](mailto:a@b.it)", "[apri](shortcuts://run-shortcut?name=x)", "[apri](/etc/hosts)"] {
+            XCTAssertEqual(drawn(other), "apri", other)
+            XCTAssertEqual(links(other), [], other)
+        }
+        XCTAssertEqual(drawn("[verb.app](https://verb.app)"), "verb.app", "the label already says where")
+        XCTAssertEqual(drawn("[https://www.verb.app/a](https://verb.app/b)"), "https://www.verb.app/a")
+        // A label that only contains the host inside another name doesn't say it.
+        XCTAssertEqual(drawn("[paypal.com](https://pal.com)"), "paypal.com (pal.com)")
+        XCTAssertEqual(drawn("[google.com](https://google.com.evil.example)"), "google.com (google.com.evil.example)")
+        XCTAssertEqual(drawn("Il **[sito](https://verb.app)** e [*altro*](https://a.example) ok"), "Il sito (verb.app) e altro (a.example) ok")
+    }
+
+    func testAProgramAmongTheFilesFoundIsShownNotRun() {
+        func program(_ ext: String, directory: Bool = false, executable: Bool = false) -> Bool { FoundFile.isProgram(pathExtension: ext, isDirectory: directory, isExecutable: executable) }
+        for ext in ["app", "command", "sh", "zsh", "py", "rb", "scpt", "applescript", "workflow", "tool", "terminal", "jar", "pkg", "APP"] { XCTAssertTrue(program(ext), ext) }
+        for ext in ["pdf", "docx", "txt", "png", "md", "key", "mp4"] {
+            XCTAssertFalse(program(ext), ext)
+            XCTAssertFalse(program(ext, executable: true), "a disk without permissions marks every file: \(ext) still opens in its app")
+        }
+        XCTAssertTrue(program("", executable: true), "a bare executable would run in Terminal")
+        XCTAssertFalse(program("", directory: true, executable: true), "a folder")
+        XCTAssertFalse(program(""))
+    }
 }

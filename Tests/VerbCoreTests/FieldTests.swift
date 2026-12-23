@@ -180,6 +180,11 @@ final class FieldTests: XCTestCase {
         XCTAssertEqual(settings.summaryRoute, .none)
     }
 
+    func testAQuoteInALinkStaysInsideItsAddress() {
+        XCTAssertEqual(RichText.html(fromMarkdown: #"[a](https://x.example/"onmouseover="y) e "b""#),
+                       #"<p><a href="https://x.example/&quot;onmouseover=&quot;y">a</a> e &quot;b&quot;</p>"#)
+    }
+
     func testMarkdownSnippetsBecomeHTMLAndPlainText() {
         let snippet = "Ciao **Anna**,\necco il *piano*:\n- primo punto\n- vedi [il sito](https://verb.app)\n\n`codice` finale"
         XCTAssertTrue(RichText.hasFormatting(snippet))

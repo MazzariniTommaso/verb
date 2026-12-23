@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// What a request said with the request keys asks Verb to do.
 public enum AskIntent: Equatable, Sendable {
@@ -68,6 +69,23 @@ public enum Assistant {
     public static func isDraft(_ request: String) -> Bool {
         let folded = " " + TextRules.canonical(request).lowercased() + " "
         return draftCues.contains { folded.hasPrefix(" " + $0 + " ") }
+    }
+    /// Where a request's text goes.
+    public struct Delivery: Equatable, Sendable {
+        /// It writes a text for where you are: the model is told the place, and nothing is searched.
+        public let writes: Bool
+        /// The text is pasted as soon as it is written.
+        public let atCursor: Bool
+        /// The box offers to insert what it shows.
+        public let canInsert: Bool
+        public init(writes: Bool, atCursor: Bool, canInsert: Bool) { self.writes = writes; self.atCursor = atCursor; self.canInsert = canInsert }
+    }
+    /// `field`: there is somewhere to write, with nothing selected in it. A draft is written at
+    /// the cursor, except in a terminal, where a pasted line can run: there it only waits in the box.
+    public static func delivery(of request: String, field: Bool, autoInsert: Bool, bundleID: String) -> Delivery {
+        let draft = field && isDraft(request), terminal = CodeBundles.terminals.contains(bundleID)
+        let writes = draft && autoInsert
+        return Delivery(writes: writes, atCursor: writes && !terminal, canInsert: field && !(draft && terminal))
     }
     static let draftCues = ["rispondi", "rispondigli", "rispondile", "scrivi", "scrivimi", "scrivigli", "scrivile", "prepara", "componi", "redigi", "bozza", "fai una bozza", "digli", "dille", "di a", "ringrazia", "riformula",
                             "write", "reply", "respond", "draft", "compose", "tell him", "tell her", "tell them", "say that", "thank", "answer that", "let them know", "let him know", "let her know"]
@@ -288,5 +306,49 @@ public enum Assistant {
             answer = String(answer.dropFirst().dropLast())
         }
         return answer.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// The answer as the box draws it: only web links open, and each says where it goes.
+public enum AnswerLinks {
+    public static func rendered(_ markdown: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        let text = (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
+        var drawn = AttributedString()
+        for (link, range) in text.runs[\.link] {
+            var piece = AttributedString(text[range])
+            guard let link else { drawn.append(piece); continue }
+            guard let scheme = link.scheme?.lowercased(), scheme == "http" || scheme == "https", let host = link.host, !host.isEmpty else {
+                piece.link = nil; drawn.append(piece); continue
+            }
+            drawn.append(piece)
+            if !names(String(piece.characters), host: host) { drawn.append(AttributedString(" (\(host))")) }
+        }
+        return drawn
+    }
+    /// Whether a label says the host itself, whole: “paypal.com” doesn't say “pal.com”.
+    private static func names(_ label: String, host: String) -> Bool {
+        func bare(_ host: String) -> String {
+            let host = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+        return label.split { $0.isWhitespace || "()[]<>,;\"“”".contains($0) }.contains { word in
+            bare(URL(string: word.contains("://") ? String(word) : "https://" + word)?.host ?? "") == bare(host)
+        }
+    }
+}
+
+/// A file a search found, before it is opened.
+public enum FoundFile {
+    private static let programs: Set<String> = ["app", "command", "tool", "terminal", "workflow", "action", "scpt", "scptd", "applescript", "sh", "zsh", "bash", "csh", "ksh", "fish", "py", "rb", "pl", "jar", "pkg", "mpkg", "prefpane"]
+    /// An app, a script or an executable: opening it would run it. The executable mark counts only
+    /// where the name says no kind of document, as a disk without permissions marks every file.
+    public static func isProgram(pathExtension: String, isDirectory: Bool, isExecutable: Bool) -> Bool {
+        let suffix = pathExtension.lowercased()
+        if programs.contains(suffix) { return true }
+        if !suffix.isEmpty, let type = UTType(filenameExtension: suffix), !type.isDynamic {
+            return type.conforms(to: .script) || type.conforms(to: .executable) || type.conforms(to: .application)
+        }
+        return isExecutable && !isDirectory
     }
 }
