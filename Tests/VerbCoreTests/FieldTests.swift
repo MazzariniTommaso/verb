@@ -26,9 +26,16 @@ final class FieldTests: XCTestCase {
         XCTAssertFalse(LateCopy.isWatched(changed: true, holdsPassword: false), "the app copied in time, a whole line included: a later change isn't it")
         XCTAssertFalse(LateCopy.isWatched(changed: false, holdsPassword: true))
         XCTAssertEqual(LateCopy.step(changed: false, inputSeen: false), .wait)
-        XCTAssertEqual(LateCopy.step(changed: false, inputSeen: true), .stop, "after a click or a key of yours, what comes next may be your own copy")
+        XCTAssertEqual(LateCopy.step(changed: false, inputSeen: true), .stop, "after a click or a ⌘ key of yours, what comes next may be your own copy")
         XCTAssertEqual(LateCopy.step(changed: true, inputSeen: false), .putBack)
         XCTAssertEqual(LateCopy.step(changed: true, inputSeen: true), .stop, "your own copy stays on the clipboard, and isn't taken for the selection")
+    }
+
+    func testOnlyWhatCanCopyCountsAsYourInput() {
+        XCTAssertTrue(LateCopy.mayCopy(command: true, takenByVerb: false), "⌘C and ⌘X reach the app")
+        XCTAssertFalse(LateCopy.mayCopy(command: false, takenByVerb: false), "typing and Return copy nothing")
+        XCTAssertFalse(LateCopy.mayCopy(command: false, takenByVerb: true), "Escape that cancels")
+        XCTAssertFalse(LateCopy.mayCopy(command: true, takenByVerb: true), "a key Verb takes reaches no app")
     }
 
     let ordinary: (String) -> Bool = { ["domani", "il", "ciao", "e", "poi", "ok", "the", "report", "va", "vado", "cloud", "merge", "code", "verb", "mario"].contains($0) }

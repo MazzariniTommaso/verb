@@ -245,7 +245,7 @@ import VerbCore
         }
     }
 
-    /// The keys and clicks of yours seen so far, Verb's own left out.
+    /// Your clicks and keys seen so far that may have copied something (see `LateCopy.mayCopy`).
     private(set) var inputCount = 0
 
     /// Whether the dictation keys are down, started or about to start.
@@ -253,7 +253,13 @@ import VerbCore
 
     /// True when the event is Verb's and must not reach the app in front.
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Bool {
-        if type == .keyDown { inputCount += 1 }
+        let taken = takes(type: type, event: event)
+        if type == .keyDown, LateCopy.mayCopy(command: event.flags.contains(.maskCommand), takenByVerb: taken) { inputCount += 1 }
+        return taken
+    }
+
+    /// Acts on the event, and says whether Verb keeps it.
+    private func takes(type: CGEventType, event: CGEvent) -> Bool {
         guard !suspended else { return false }
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .flagsChanged { return modifiersChanged(KeyModifiers(event.flags), key: key) }

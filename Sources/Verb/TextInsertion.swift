@@ -283,7 +283,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     private(set) var sentPaste = false
     /// The watch for an app slow to copy; it ends at the next thing Verb does with the clipboard.
     private var lateCopy: Task<Void, Never>?
-    /// How many keys and clicks of yours have been seen: the difference says whether you did something.
+    /// How many clicks and ⌘ keys of yours have been seen: the difference says whether you may have copied something.
     var userInput: () -> Int = { 0 }
     /// While Verb waits for an app to copy the selection: what you had, for quitting to give back.
     private var copying: (saved: [[NSPasteboard.PasteboardType: Data]], before: Int, holdsPaste: Bool, input: Int)?
@@ -521,7 +521,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
             for _ in 0..<25 {
                 try? await Task.sleep(nanoseconds: 20_000_000)
                 guard board.changeCount != before else { continue }
-                // Changed after a click or a key of yours, it may be your copy: left where it is.
+                // Changed after a click or a ⌘ key of yours, it may be your copy: left where it is.
                 yours = LateCopy.step(changed: true, inputSeen: self.userInput() != input) == .stop
                 copied = yours ? .unasked : Self.selection(on: board, bundleID: target.bundleID)
                 break

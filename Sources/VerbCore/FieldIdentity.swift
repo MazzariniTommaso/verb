@@ -148,7 +148,11 @@ public enum LateCopy {
     public enum Step: Equatable, Sendable { case wait, putBack, stop }
     /// Only a clipboard nothing has touched is watched. A password isn't put back later.
     public static func isWatched(changed: Bool, holdsPassword: Bool) -> Bool { !changed && !holdsPassword }
-    /// At each look, from the moment Verb asks for the copy. Once you click or press a key, what the
-    /// clipboard holds may be your own copy: it is neither read as the selection nor written over.
+    /// Whether a key of yours may have put something on the clipboard: one pressed with ⌘ that
+    /// reaches an app. Typing, Return and Escape copy nothing, and a key Verb takes reaches no app.
+    /// A click always may.
+    public static func mayCopy(command: Bool, takenByVerb: Bool) -> Bool { command && !takenByVerb }
+    /// At each look, from the moment Verb asks for the copy. Once you click or press a ⌘ key, what
+    /// the clipboard holds may be your own copy: it is neither read as the selection nor written over.
     public static func step(changed: Bool, inputSeen: Bool) -> Step { inputSeen ? .stop : changed ? .putBack : .wait }
 }
