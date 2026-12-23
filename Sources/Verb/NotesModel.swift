@@ -276,8 +276,9 @@ extension AppModel {
             let othersFile = recording.folder.appendingPathComponent("others.wav"), both = FileManager.default.fileExists(atPath: othersFile.path)
             defer { meetingProgress = nil }
             let you = try await utterances(of: recording.folder.appendingPathComponent("you.wav"), speaker: .you, share: 0..<(both ? 0.5 : 1))
-            // The Mac's sound may have given nothing at all: the meeting is written from your side.
-            let others = both ? ((try? await utterances(of: othersFile, speaker: .others, share: 0.5..<1)) ?? []) : []
+            // The Mac's sound may have given nothing at all: the meeting is written from your side. A track
+            // that has audio and can't be written down fails the meeting, which keeps it for Retry.
+            let others = both && !SpeechPCM.isEmpty(othersFile) ? try await utterances(of: othersFile, speaker: .others, share: 0.5..<1) : []
             // What you dictated during the meeting was for another app, not for the meeting.
             let mine = you.filter { line in !meetingDictations.contains { $0.overlaps(line.start...max(line.start, line.end)) } }
             let lines = MeetingNotes.merge(you: mine, others: others)

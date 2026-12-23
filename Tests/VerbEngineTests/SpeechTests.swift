@@ -4,6 +4,27 @@ import VerbCore
 @testable import VerbEngine
 
 final class SpeechTests: XCTestCase {
+    func testOnlyARecordingWithNoAudioIsEmpty() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+        let silent = folder.appendingPathComponent("silent.wav"), spoken = folder.appendingPathComponent("spoken.wav")
+        let bare = folder.appendingPathComponent("bare.wav"), broken = folder.appendingPathComponent("broken.wav")
+        do { _ = try AVAudioFile(forWriting: silent, settings: format.settings) }
+        do {
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1600)!
+            buffer.frameLength = 1600
+            try AVAudioFile(forWriting: spoken, settings: format.settings).write(from: buffer)
+        }
+        try Data().write(to: bare)
+        try Data("not audio at all".utf8).write(to: broken)
+        XCTAssertTrue(SpeechPCM.isEmpty(silent))
+        XCTAssertTrue(SpeechPCM.isEmpty(bare))
+        XCTAssertFalse(SpeechPCM.isEmpty(spoken))
+        XCTAssertFalse(SpeechPCM.isEmpty(broken), "a track that can't be read is a failure, not silence")
+    }
+
     func testStereoAudioIsDownmixedAndResampled() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
         defer { try? FileManager.default.removeItem(at: url) }

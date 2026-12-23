@@ -5,6 +5,12 @@ import VerbCore
 public enum SpeechPCM {
     /// The longest recording Verb writes down, in seconds.
     public static let longest: Double = 4 * 3600
+    /// Whether a recording holds no audio at all, as the Mac's sound does when it gave none. A file
+    /// that can't be read isn't empty: reading it says why.
+    public static func isEmpty(_ url: URL) -> Bool {
+        if (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize == 0 { return true }
+        return (try? AVAudioFile(forReading: url)).map { $0.length == 0 } ?? false
+    }
     public static func read(_ url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
         let source = file.processingFormat
