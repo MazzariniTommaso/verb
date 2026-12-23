@@ -326,7 +326,7 @@ Audio is downmixed to 16 kHz and cut into segments of at most 28 s near quiet po
 
 **Subscriptions, safely.** Verb launches the CLI directly, with no shell, and passes the text over stdin, the protocol or a private file, never in `argv`:
 
-- Each call runs in a temporary directory, with an allowlisted environment, a deadline and bounded output. A cancel or a timeout stops the CLI and anything it started.
+- Each call runs in a temporary directory, with an allowlisted environment, a deadline and bounded output. A cancel or a timeout stops the CLI and anything it started. Claude Code is also told to load none of your settings files (`--setting-sources ""`).
 - Reading your account and the model list reaches the provider too, so it also waits for **Allow remote processing**.
 - Tools, MCP, hooks, web access and file access are disabled or denied for every provider, with one exception: when Claude Code answers a ⌥⌘ question in the box, web search is the only tool it is started with (`--tools WebSearch --allowedTools WebSearch`, everything else as above), and the model decides whether to search. Its answer ends with the links it used, which the box shows as links. Drafts written at the cursor, voice edits, transforms, clean-up and every other provider never search. The question goes to the web with that search, so it counts as remote processing like the rest, and a search is given three minutes instead of one and a half. The log notes how many searches ran, never what was searched.
 - API-key environment variables and endpoint overrides are stripped, and API-key logins are refused. Claude and Codex must use a subscription login, Gemini Google OAuth, and Cursor a non-API login.

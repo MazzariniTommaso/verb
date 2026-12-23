@@ -92,6 +92,7 @@ final class HarnessTests: XCTestCase {
         for arguments in [plain, search] {
             XCTAssertTrue(arguments.contains("--safe-mode") && arguments.contains("--strict-mcp-config") && arguments.contains("--no-session-persistence") && arguments.contains("--disable-slash-commands"))
             XCTAssertEqual(value(after: "--mcp-config", in: arguments), "{\"mcpServers\":{}}"); XCTAssertEqual(value(after: "--permission-mode", in: arguments), "dontAsk")
+            XCTAssertEqual(value(after: "--setting-sources", in: arguments), "", "none of your settings files, so none can put back what the environment leaves out")
             XCTAssertEqual(value(after: "--output-format", in: arguments), "json")
             XCTAssertFalse(arguments.contains("--dangerously-skip-permissions") || arguments.contains("--disallowedTools") || arguments.contains("--add-dir"))
         }

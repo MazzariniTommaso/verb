@@ -66,7 +66,8 @@ public final class HarnessClient: @unchecked Sendable {
     /// Claude Code started with every tool off, or, for the answer to a request, with web search as
     /// the only one: `dontAsk` refuses whatever isn't allowed by name.
     private static func claudeArguments(search: Bool = false) -> [String] {
-        ["-p", "--safe-mode", "--tools", search ? "WebSearch" : "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--permission-mode", "dontAsk", "--disable-slash-commands"]
+        // None of your settings files either: their environment could put back what `environment` leaves out.
+        ["-p", "--safe-mode", "--setting-sources", "", "--tools", search ? "WebSearch" : "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--permission-mode", "dontAsk", "--disable-slash-commands"]
             + (search ? ["--allowedTools", "WebSearch"] : [])
     }
     /// A search takes a model several turns: it gets longer than a plain answer.
