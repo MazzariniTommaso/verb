@@ -358,6 +358,17 @@ final class VoiceTests: XCTestCase {
         for modifier: KeyModifiers in [.command, .control, .option, .shift] { XCTAssertFalse(EscapeRule.takes(modifiers: modifier, recording: true, writing: false)) }
     }
 
+    func testALineAnEditorCopiesUnaskedIsNoSelection() {
+        for bundle in ["com.sublimetext.4", "com.jetbrains.intellij", "com.google.android.studio", "dev.zed.Zed"] {
+            XCTAssertTrue(CopiedText.isUnmarkedLine("    let a = 1\n", bundleID: bundle), bundle)
+            XCTAssertTrue(CopiedText.isUnmarkedLine("\r\n", bundleID: bundle), bundle)
+        }
+        XCTAssertFalse(CopiedText.isUnmarkedLine("let a = 1", bundleID: "com.sublimetext.4"), "part of a line, selected")
+        XCTAssertFalse(CopiedText.isUnmarkedLine("one\ntwo\n", bundleID: "com.sublimetext.4"))
+        XCTAssertFalse(CopiedText.isUnmarkedLine("A whole paragraph.\n", bundleID: "com.apple.mail"))
+        XCTAssertFalse(CopiedText.isUnmarkedLine("ls\n", bundleID: "com.apple.Terminal"), "a terminal copies only what is selected")
+    }
+
     func testAWholeLineCopiedWithNothingSelectedIsNoSelection() {
         XCTAssertTrue(CopiedText.isWholeLine(metadata: #"{"version":1,"isFromEmptySelection":true,"multicursorText":null,"mode":"swift"}"#))
         XCTAssertFalse(CopiedText.isWholeLine(metadata: #"{"version":1,"isFromEmptySelection":false,"multicursorText":null,"mode":"swift"}"#))

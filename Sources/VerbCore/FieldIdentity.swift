@@ -49,6 +49,13 @@ public enum CopiedText {
         return object["isFromEmptySelection"] as? Bool == true
     }
 
+    /// Editors such as Sublime Text and JetBrains' copy the whole line when nothing is selected and
+    /// don't say so: there, one line with its newline counts as no selection.
+    public static func isUnmarkedLine(_ text: String, bundleID: String) -> Bool {
+        guard CodeBundles.editors.contains(bundleID) || bundleID.hasPrefix("com.jetbrains."), text.last?.isNewline == true else { return false }
+        return !text.dropLast().contains(where: \.isNewline)
+    }
+
     /// The extra kinds of data a Chromium or Electron app put on the clipboard, by name. They
     /// travel together as one pickled record: its size, a count, then each name and value as
     /// UTF-16, every part padded to four bytes.

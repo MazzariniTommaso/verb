@@ -1710,7 +1710,8 @@ struct SheetWriting: Equatable {
             defer { reset(); reloadHistory() }
             do {
                 var selection = target.selection, copied: String?
-                if selection.isEmpty { selection = try await inserter.copySelection(for: target) ?? ""; copied = selection }
+                // Copied only where the app hides its selection: with only a cursor, ⌘C may take the whole line.
+                if KeyRole.selection(text: selection, cursorOnly: target.range.map { $0.length == 0 } ?? false, canEdit: true) == .unknown { selection = try await inserter.copySelection(for: target) ?? ""; copied = selection }
                 guard !selection.isEmpty else { status = "Select some text first."; outcome = .hint; return }
                 let most = RewriteBudget.maxWords(snapshot.cleanupProvider)
                 guard selection.split(whereSeparator: \.isWhitespace).count <= most else { status = "Select at most \(most) words."; outcome = .hint; return }

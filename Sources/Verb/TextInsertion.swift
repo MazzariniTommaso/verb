@@ -462,7 +462,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
             var copied: String?
             for _ in 0..<25 {
                 try? await Task.sleep(nanoseconds: 20_000_000)
-                if board.changeCount != before { copied = Self.selection(on: board); break }
+                if board.changeCount != before { copied = Self.selection(on: board, bundleID: target.bundleID); break }
             }
             let putBack = { Self.write(saved, to: board); self.settle(saved) }
             let changed = board.changeCount != before
@@ -491,12 +491,14 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         return copied
     }
     /// The text an app copied, unless it copied the whole line because nothing was selected, as
-    /// VS Code and its kin do and say in the data they copy with it.
-    private static func selection(on board: NSPasteboard) -> String? {
+    /// VS Code and its kin do and say in the data they copy with it, and Sublime Text and
+    /// JetBrains' editors do without a word.
+    private static func selection(on board: NSPasteboard, bundleID: String) -> String? {
         let metadata = board.string(forType: NSPasteboard.PasteboardType("vscode-editor-data"))
             ?? ["org.chromium.web-custom-data", "chromium/x-web-custom-data"].lazy.compactMap { board.data(forType: NSPasteboard.PasteboardType($0)) }.first.flatMap { CopiedText.chromiumCustomData($0)["vscode-editor-data"] }
-        if let metadata, CopiedText.isWholeLine(metadata: metadata) { return nil }
-        return board.string(forType: .string)
+        let text = board.string(forType: .string)
+        if let metadata { return CopiedText.isWholeLine(metadata: metadata) ? nil : text }
+        return text.flatMap { CopiedText.isUnmarkedLine($0, bundleID: bundleID) ? nil : $0 }
     }
 
     /// Moves the cursor back over the last `count` characters just pasted, to where a
