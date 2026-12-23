@@ -226,6 +226,8 @@ extension AppModel {
     private func keepAsk(_ record: inout DictationRecord, settings snapshot: Settings) throws {
         if snapshot.retention == .none || !snapshot.keepAudio, let name = record.audioName, let url = paths.audioURL(name) { try? FileManager.default.removeItem(at: url); record.audioName = nil }
         if snapshot.retention != .none { try store.save(record) }
+        // With history off, a request that failed and was then answered by Retry waits no longer.
+        unkept.remove(record.id)
         reloadHistory()
     }
 

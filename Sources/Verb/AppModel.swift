@@ -233,7 +233,7 @@ struct SheetWriting: Equatable {
     /// Set while a voice edit or a transform runs; nil while the model only tidies up a dictation.
     @Published var rewrite: Rewrite?
     /// With history off, the dictations that couldn't be written down, held for Retry (see `UnkeptFailures`).
-    private var unkept = UnkeptFailures()
+    var unkept = UnkeptFailures()
     /// A dictation cancelled a moment ago, still on disk: Restore writes it down after all.
     @Published var restorable: CancelledDictation?
     private var restoreExpiry: Task<Void, Never>?
