@@ -281,8 +281,9 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     private(set) var replaced = LastPaste.Replaced.unknown
     /// Whether the last insert got as far as sending ⌘V to the app.
     private(set) var sentPaste = false
-    /// The watch for an app slow to copy; it ends at the next thing Verb does with the clipboard.
-    private var lateCopy: Task<Void, Never>?
+    /// The watch for an app slow to copy the last selection asked for; true once that copy has come. Nil
+    /// when the last one left nothing to watch. It ends at the next thing Verb does with the clipboard.
+    private(set) var lateCopy: Task<Bool, Never>?
     /// How many clicks and ⌘ keys of yours have been seen: the difference says whether you may have copied something.
     var userInput: () -> Int = { 0 }
     /// While Verb waits for an app to copy the selection: what you had, for quitting to give back.
@@ -459,6 +460,9 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         // keys to dictate again gets the paste as soon as they let go, however long that takes: only
         // keys that stay down with nothing being recorded end the wait (PasteWait).
         guard try await keysReleased(recording: recording) else { return Self.keysHeld }
+        // A copy asked for a moment ago may still be on its way: the watch ends before the paste takes the
+        // clipboard, which would stop it and leave that copy to land on the text.
+        _ = await lateCopy?.value
         try Task.checkCancellation()
         guard target.stillMatches(requireSelection: requireSelection) else { return Self.keptMoved }
         // Accessibility can't tell whether a hidden selection moved: it is copied again, and the text
@@ -502,7 +506,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         guard AXIsProcessTrusted(), target.stillMatches() else { return .unasked }
-        lateCopy?.cancel()
+        lateCopy?.cancel(); lateCopy = nil
         let board = NSPasteboard.general
         // While the last paste is still on the clipboard, what you had copied is the one saved before it.
         let pending = pastedChangeCount == board.changeCount
@@ -515,8 +519,8 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         // A task of its own, which a cancel doesn't reach: the app's copy may still be on its way, and
         // the clipboard is given back before Verb stops.
         let copied = await Task { @MainActor () -> CopiedSelection in
-            // The app copies in its own time; half a second is plenty. Nothing copied means nothing selected.
-            var copied = CopiedSelection.nothing, yours = false
+            // The app copies in its own time; half a second is plenty. What nothing copied means depends on the app.
+            var copied = CopiedText.selection(changed: false, text: nil, metadata: nil, bundleID: target.bundleID), yours = false
             defer { self.copying = nil }
             for _ in 0..<25 {
                 try? await Task.sleep(nanoseconds: 20_000_000)
@@ -530,21 +534,22 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
             let changed = board.changeCount != before
             if !yours, changed || pending { putBack() }
             // An app slow to copy gets the clipboard back all the same, when it does.
-            if LateCopy.isWatched(changed: changed, holdsPassword: saved.contains { $0[Self.concealed] != nil }) {
-                let now = board.changeCount
-                lateCopy = Task { @MainActor in
+            if LateCopy.isWatched(changed: changed) {
+                let now = board.changeCount, putsBack = LateCopy.putsBack(holdsPassword: saved.contains { $0[Self.concealed] != nil })
+                lateCopy = Task { @MainActor () -> Bool in
                     var commandSeen = false
                     for _ in 0..<40 {
                         try? await Task.sleep(nanoseconds: 50_000_000)
-                        if Task.isCancelled { return }
+                        if Task.isCancelled { return false }
                         // ⌘ held counts too: with secure input on, the keys themselves aren't seen.
                         commandSeen = commandSeen || Self.commandKeyDown
                         switch LateCopy.step(changed: board.changeCount != now, inputSeen: commandSeen || self.userInput() != input) {
                         case .wait: continue
-                        case .putBack: putBack(); return
-                        case .stop: return
+                        case .putBack: if putsBack { putBack() }; return true
+                        case .stop: return false
                         }
                     }
+                    return false
                 }
             }
             return copied

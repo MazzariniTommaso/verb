@@ -70,6 +70,8 @@ public enum CopiedSelection: Equatable, Sendable {
     public var selected: String { if case .text(let text) = self { text } else { "" } }
     /// Whether text can go where the cursor is without taking the place of anything.
     public var isSurelyEmpty: Bool { self == .nothing }
+    /// An app that says characters are selected, and gave no text for them, never has nothing selected.
+    public func given(selectionLength: Int?) -> CopiedSelection { self == .nothing && (selectionLength ?? 0) > 0 ? .unsure : self }
 }
 
 public enum CopiedText {
@@ -80,17 +82,22 @@ public enum CopiedText {
         return object["isFromEmptySelection"] as? Bool == true
     }
 
-    /// Editors such as Sublime Text and JetBrains' copy the whole line when nothing is selected and
-    /// don't say so: there, one line with its newline may be only the cursor's.
+    /// Editors, VS Code and its kin among them, copy the whole line when nothing is selected.
+    public static func copiesLine(_ bundleID: String) -> Bool { CodeBundles.editors.contains(bundleID) || bundleID.hasPrefix("com.jetbrains.") }
+
+    /// Editors such as Sublime Text and JetBrains' don't say that they did: there, one line with its
+    /// newline may be only the cursor's.
     public static func isUnmarkedLine(_ text: String, bundleID: String) -> Bool {
-        guard CodeBundles.editors.contains(bundleID) || bundleID.hasPrefix("com.jetbrains."), text.last?.isNewline == true else { return false }
+        guard copiesLine(bundleID), text.last?.isNewline == true else { return false }
         return !text.dropLast().contains(where: \.isNewline)
     }
 
     /// What a ⌘C told of the selection. `changed`: the app put something on the clipboard;
     /// `text` and `metadata`: what it put there.
     public static func selection(changed: Bool, text: String?, metadata: String?, bundleID: String) -> CopiedSelection {
-        guard changed else { return .nothing }
+        // An editor that copies the line with only a cursor always copies something: silence there is an
+        // app slow to answer, not an empty selection.
+        guard changed else { return copiesLine(bundleID) ? .unsure : .nothing }
         // What the app says goes: its whole line, copied from an empty selection, is nothing selected.
         if let metadata, isWholeLine(metadata: metadata) { return .nothing }
         guard let text else { return .unsure }
@@ -143,11 +150,14 @@ public enum ClipboardAtQuit: Equatable, Sendable {
 }
 
 /// The watch for an app slower to copy than Verb waits: it gives the clipboard its contents back
-/// over that late copy, and never over one of yours.
+/// over that late copy, and never over one of yours. It also says the copy came, so that a text
+/// isn't then written where there was a selection after all.
 public enum LateCopy {
     public enum Step: Equatable, Sendable { case wait, putBack, stop }
-    /// Only a clipboard nothing has touched is watched. A password isn't put back later.
-    public static func isWatched(changed: Bool, holdsPassword: Bool) -> Bool { !changed && !holdsPassword }
+    /// Only a clipboard nothing has touched is watched: a later change is then the app's late copy.
+    public static func isWatched(changed: Bool) -> Bool { !changed }
+    /// What you had goes back over a late copy, except a password, which isn't written back later.
+    public static func putsBack(holdsPassword: Bool) -> Bool { !holdsPassword }
     /// Whether a key of yours may have put something on the clipboard: one pressed with ⌘ that
     /// reaches an app. Typing, Return and Escape copy nothing, and a key Verb takes reaches no app.
     /// A click always may.

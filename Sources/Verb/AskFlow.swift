@@ -41,7 +41,7 @@ extension AppModel {
             try add(word)
             return
         case .addSelection:
-            guard let word = Assistant.word(fromSelection: try await selection(of: target, read: selected).selected) else {
+            guard let word = Assistant.word(fromSelection: try await selection(of: target, read: selected).found.selected) else {
                 try discard(record); status = "Select the word first: four words at most."; outcome = .hint; return
             }
             try add(word)
@@ -120,11 +120,14 @@ extension AppModel {
         return AppFinder.find(name) != nil || site(named: name) != nil
     }
 
-    /// The selected text, read at key down or, where an app hides it, by copying it.
-    private func selection(of target: TextTarget?, read: String?) async throws -> CopiedSelection {
-        if let read, !read.isEmpty { return .text(read) }
-        guard let target, selectionKind(of: target) == .unknown else { return .nothing }
-        return try await inserter.copySelection(for: target)
+    /// The selected text, read at key down or, where an app hides it, by copying it. `late` is the watch
+    /// over a copy the app hadn't made in time: true if it came after all.
+    private func selection(of target: TextTarget?, read: String?) async throws -> (found: CopiedSelection, late: Task<Bool, Never>?) {
+        if let read, !read.isEmpty { return (.text(read), nil) }
+        let length = target?.range?.length
+        guard let target, selectionKind(of: target) == .unknown else { return (CopiedSelection.nothing.given(selectionLength: length), nil) }
+        let copied = try await inserter.copySelection(for: target)
+        return (copied.given(selectionLength: length), inserter.lateCopy)
     }
 
     /// What is selected where the keys went down, as the edit keys read it.
@@ -141,7 +144,7 @@ extension AppModel {
         let site = sessionSite
         // What is selected is the subject of the request, read as the edit keys read it, by copying it where an app hides it.
         // It goes to any writer: choosing the keys with text selected is the choice to send it. It stays out of History.
-        let found = try await selection(of: target, read: selected), selection = found.selected
+        let (found, late) = try await selection(of: target, read: selected), selection = found.selected
         record.noteSelection(selection)
         let selectionWords = selection.split(whereSeparator: \.isWhitespace).count
         if selectionWords > 0 { RunLog.mark(record.id, "selection read", "\(selectionWords) words") }
@@ -165,33 +168,52 @@ extension AppModel {
         setPhase(.polishing)
         RunLog.mark(record.id, "writing model start", snapshot.writerDescription)
         if snapshot.cleanupProvider == .local { try await writer.start() }
+        // A draft whose selection came late waits in the box, as one with any unsure selection does.
+        var draft: String?
         if delivery.atCursor, let target {
             let text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), trace: RunLog.tracer(record.id))
             RunLog.mark(record.id, "writing model end", "answered")
             try Task.checkCancellation()
-            let shaped = choice.style == .lowercase ? TextRules.chatCase(text, keep: Set(words.vocabulary.map(\.word)).union(AppModel.properNames(in: text))) : text
-            let paste = pasteForm(shaped, bundleID: target.bundleID, site: site, settings: snapshot)
-            latestText = paste.text; latestOriginal = request
-            setPhase(.inserting)
-            record.delivery = try await inserter.insert(paste.text, html: paste.html, target: target, late: { [weak self] in self?.status = "Paste sent to \(target.appName)" })
-            notePaste(paste.text, delivery: record.delivery, target: target)
-            record.text = paste.text; record.status = .completed; record.processingSeconds = Date().timeIntervalSince(started)
-            status = record.delivery; outcome = Outcome.of(delivery: record.delivery)
-            try keepAsk(&record, settings: snapshot)
-            if snapshot.soundFeedback, outcome == .delivered { NSSound(named: "Pop")?.play() }
-            return
+            // An app's copy that comes late means something was selected after all. It is waited for here,
+            // while Escape is still Verb's, and before the paste takes the clipboard.
+            let came = await late?.value == true
+            try Task.checkCancellation()
+            if !came {
+                let shaped = choice.style == .lowercase ? TextRules.chatCase(text, keep: Set(words.vocabulary.map(\.word)).union(AppModel.properNames(in: text))) : text
+                let paste = pasteForm(shaped, bundleID: target.bundleID, site: site, settings: snapshot)
+                latestText = paste.text; latestOriginal = request
+                setPhase(.inserting)
+                record.delivery = try await inserter.insert(paste.text, html: paste.html, target: target, late: { [weak self] in self?.status = "Paste sent to \(target.appName)" })
+                notePaste(paste.text, delivery: record.delivery, target: target)
+                record.text = paste.text; record.status = .completed; record.processingSeconds = Date().timeIntervalSince(started)
+                status = record.delivery; outcome = Outcome.of(delivery: record.delivery)
+                try keepAsk(&record, settings: snapshot)
+                if snapshot.soundFeedback, outcome == .delivered { NSSound(named: "Pop")?.play() }
+                return
+            }
+            draft = text
         }
         // A box closed while the model was starting stays closed.
         try Task.checkCancellation()
-        answerTarget = delivery.canInsert ? target : nil
-        showAnswer(AnswerCard(request: request, streaming: true, canInsert: delivery.canInsert))
+        let canInsert = delivery.canInsert && draft == nil
+        answerTarget = canInsert ? target : nil
+        showAnswer(AnswerCard(request: request, streaming: true, canInsert: canInsert))
         let card = answer?.id
-        let text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), search: search, trace: RunLog.tracer(record.id), partial: { [weak self] so in
-            Task { @MainActor in if let self, self.answer?.id == card { self.answer?.text = so } }
-        })
-        RunLog.mark(record.id, "writing model end", "answered")
+        let text: String
+        if let draft { text = draft }
+        else {
+            text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), search: search, trace: RunLog.tracer(record.id), partial: { [weak self] so in
+                Task { @MainActor in if let self, self.answer?.id == card { self.answer?.text = so } }
+            })
+            RunLog.mark(record.id, "writing model end", "answered")
+        }
+        // Nor does an answer offer Insert where the selection came late: known before Return is armed.
+        let came = await late?.value == true
         try Task.checkCancellation()
-        if answer?.id == card { answer?.text = text; answer?.streaming = false; answerArmed = cardKeys.mayArm }
+        if answer?.id == card {
+            if came { answer?.canInsert = false; answerTarget = nil }
+            answer?.text = text; answer?.streaming = false; answerArmed = cardKeys.mayArm
+        }
         let turn = Assistant.Turn(question: request, answer: text)
         conversation.append(turn); memory.add(turn)
         latestText = text; latestOriginal = request

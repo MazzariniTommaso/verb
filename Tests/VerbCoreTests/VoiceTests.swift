@@ -404,7 +404,12 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(copied("    let a = 1\n"), .unsure)
         XCTAssertEqual(copied("    let a = 1\n", in: "com.jetbrains.intellij"), .unsure)
         XCTAssertEqual(copied(nil), .unsure, "something that isn’t text was selected, such as an image")
-        XCTAssertEqual(copied(nil, changed: false), .nothing)
+        XCTAssertEqual(copied(nil, changed: false, in: "com.apple.mail"), .nothing)
+        // These always copy something, the line if nothing else: silence there is an app still to answer.
+        for editor in ["com.sublimetext.4", "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "com.jetbrains.intellij"] {
+            XCTAssertEqual(copied(nil, changed: false, in: editor), .unsure, editor)
+        }
+        XCTAssertEqual(copied(nil, changed: false, in: "com.apple.Terminal"), .nothing)
         XCTAssertEqual(copied("    \n"), .nothing, "a blank line holds no words to lose")
         // VS Code and its kin say themselves that nothing was selected, or that the line was.
         let empty = #"{"isFromEmptySelection":true}"#, chosen = #"{"isFromEmptySelection":false}"#
@@ -414,5 +419,10 @@ final class VoiceTests: XCTestCase {
         for other in [CopiedSelection.unsure, .nothing, .unasked] { XCTAssertEqual(other.selected, "", "edits and transforms go on asking for a selection") }
         XCTAssertTrue(CopiedSelection.nothing.isSurelyEmpty)
         for other in [CopiedSelection.text("ciao"), .unsure, .unasked] { XCTAssertFalse(other.isSurelyEmpty, "\(other)") }
+        // An app that says characters are selected, and gives no text for them.
+        XCTAssertEqual(CopiedSelection.nothing.given(selectionLength: 4), .unsure)
+        XCTAssertEqual(CopiedSelection.nothing.given(selectionLength: 0), .nothing)
+        XCTAssertEqual(CopiedSelection.nothing.given(selectionLength: nil), .nothing)
+        for other in [CopiedSelection.text("ciao"), .unsure, .unasked] { XCTAssertEqual(other.given(selectionLength: 4), other) }
     }
 }

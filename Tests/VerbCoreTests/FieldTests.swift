@@ -22,9 +22,10 @@ final class FieldTests: XCTestCase {
     }
 
     func testTheClipboardIsWatchedOnlyWhileNothingElseTouchedIt() {
-        XCTAssertTrue(LateCopy.isWatched(changed: false, holdsPassword: false))
-        XCTAssertFalse(LateCopy.isWatched(changed: true, holdsPassword: false), "the app copied in time, a whole line included: a later change isn't it")
-        XCTAssertFalse(LateCopy.isWatched(changed: false, holdsPassword: true))
+        XCTAssertTrue(LateCopy.isWatched(changed: false))
+        XCTAssertFalse(LateCopy.isWatched(changed: true), "the app copied in time, a whole line included: a later change isn't it")
+        XCTAssertTrue(LateCopy.putsBack(holdsPassword: false))
+        XCTAssertFalse(LateCopy.putsBack(holdsPassword: true), "seen, so the draft isn't written over it, and the password isn't written back")
         XCTAssertEqual(LateCopy.step(changed: false, inputSeen: false), .wait)
         XCTAssertEqual(LateCopy.step(changed: false, inputSeen: true), .stop, "after a click or a ⌘ key of yours, what comes next may be your own copy")
         XCTAssertEqual(LateCopy.step(changed: true, inputSeen: false), .putBack)
