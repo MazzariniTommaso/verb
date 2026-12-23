@@ -7,6 +7,7 @@ struct PastedText {
     let text: String
     let at: Date
     let target: TextTarget
+    let replaced: LastPaste.Replaced
 }
 
 // The last paste, found again in its field: the edit keys take it as the selection when nothing is
@@ -17,7 +18,7 @@ extension AppModel {
     /// Remembers a paste that went in. Text that was only kept, or went nowhere, is not remembered.
     func notePaste(_ text: String, delivery: String, target: TextTarget?) {
         guard delivery.hasPrefix("Paste sent"), let target, target.element != nil, !target.secure else { return }
-        lastPaste = PastedText(text: text, at: Date(), target: target)
+        lastPaste = PastedText(text: text, at: Date(), target: target, replaced: inserter.replaced)
     }
 
     /// Whether the last paste is still right before the cursor of the field `now`, within `window`.
@@ -54,22 +55,30 @@ extension AppModel {
         return nil
     }
 
-    /// The undo keys: the text Verb just pasted comes out again, if it is still right before the
-    /// cursor. The dictation stays in History.
+    /// The undo keys: the text Verb just pasted comes out again, and what it replaced goes back, if it
+    /// is still right before the cursor. The dictation stays in History.
     func undoPaste() {
         guard !busy else { return }
         let now = TextTarget.capture(details: false)
         guard let paste = lastPaste, let element = now?.element, let cursor = now?.range,
               lastPasteVerdict(of: now, window: LastPaste.undoWindow) == .ready else { hint("Nothing to undo: the text changed after the paste."); return }
-        let length = LastPaste.length(of: paste.text), start = cursor.location - length
-        // Selected by its range, then replaced by nothing; an app that says yes without doing it is found out below.
+        guard let back = LastPaste.restored(after: paste.replaced) else { hint("The paste replaced text Verb can’t bring back. Press ⌘Z in the app."); return }
+        let length = LastPaste.length(of: paste.text), start = cursor.location - length, restored = LastPaste.length(of: back)
+        // Whether the field now holds what was there before. An app may say yes without doing it, or
+        // leave what it wrote selected.
+        func undone() -> Bool {
+            guard restored == 0 else { return FieldContext.text(element, CFRange(location: start, length: restored)) == back }
+            guard let after = TextTarget.selectedRange(element), after.location == start, after.length == 0 else { return false }
+            return FieldContext.text(element, CFRange(location: start, length: length)) != paste.text
+        }
+        // Selected by its range, then replaced.
         guard setRange(CFRange(location: start, length: length), of: element),
-              AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, "" as CFString) == .success,
-              let after = TextTarget.selectedRange(element), after.location == start, after.length == 0,
-              FieldContext.text(element, CFRange(location: start, length: length)) != paste.text else {
+              AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, back as CFString) == .success,
+              undone() else {
             _ = setRange(cursor, of: element)
             hint("Couldn’t take the text out. Press ⌘Z in the app."); return
         }
+        _ = setRange(CFRange(location: start + restored, length: 0), of: element)
         lastPaste = nil
         status = "Paste undone"; outcome = .none
         Announcer.say(lang("Paste undone", "Incolla annullata"))

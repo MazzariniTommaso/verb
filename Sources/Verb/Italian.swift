@@ -186,6 +186,7 @@ enum Italian {
         "Select some text first.": "Seleziona prima del testo.",
         "Ask your new question.": "Fai la tua nuova domanda.",
         "Nothing to undo: the text changed after the paste.": "Niente da annullare: il testo è cambiato dopo l’incolla.",
+        "The paste replaced text Verb can’t bring back. Press ⌘Z in the app.": "L’incolla ha sostituito un testo che Verb non sa recuperare. Premi ⌘Z nell’app.",
         "Couldn’t take the text out. Press ⌘Z in the app.": "Non sono riuscito a toglierlo. Premi ⌘Z nell’app.",
         "Paste undone": "Incolla annullata",
         "Choose a writing model in Models first.": "Prima scegli un modello di scrittura in Modelli.",

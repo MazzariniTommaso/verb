@@ -49,6 +49,20 @@ final class KeyRoleTests: XCTestCase {
 /// Whether the last paste can still be edited or taken back: recent, in the same field, and
 /// exactly what the field holds before the cursor.
 final class LastPasteTests: XCTestCase {
+    func testUndoPutsBackWhatThePasteReplaced() {
+        typealias Replaced = LastPaste.Replaced
+        XCTAssertEqual(Replaced.seen(selectionLength: 0, selected: nil, copied: nil), .nothing)
+        XCTAssertEqual(Replaced.seen(selectionLength: 0, selected: "", copied: nil), .nothing)
+        XCTAssertEqual(Replaced.seen(selectionLength: 5, selected: "hello", copied: nil), .text("hello"))
+        XCTAssertEqual(Replaced.seen(selectionLength: 5, selected: nil, copied: nil), .unknown)
+        XCTAssertEqual(Replaced.seen(selectionLength: 5, selected: "", copied: nil), .unknown)
+        XCTAssertEqual(Replaced.seen(selectionLength: nil, selected: nil, copied: nil), .unknown)
+        XCTAssertEqual(Replaced.seen(selectionLength: nil, selected: nil, copied: "hidden"), .text("hidden"))
+        XCTAssertEqual(LastPaste.restored(after: .nothing), "")
+        XCTAssertEqual(LastPaste.restored(after: .text("hello")), "hello")
+        XCTAssertNil(LastPaste.restored(after: .unknown))
+    }
+
     private let text = "Ciao Marco, ci vediamo domani."
 
     func testAPasteIsReadyWhileItIsRecentInTheSameFieldAndStillBeforeTheCursor() {

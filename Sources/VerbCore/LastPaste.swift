@@ -28,6 +28,33 @@ public enum LastPaste {
         return before() == pasted ? .ready : .textChanged
     }
 
+    /// What a paste took the place of, in a field that had text selected.
+    public enum Replaced: Equatable, Sendable {
+        case nothing
+        case text(String)
+        /// The field didn't say, or said there was a selection and not what it held.
+        case unknown
+
+        /// From what the field said just before the paste: how long its selection was, and the
+        /// text in it. `copied` is a selection read by copying it, which the field doesn't show.
+        public static func seen(selectionLength: Int?, selected: String?, copied: String?) -> Replaced {
+            if let copied { return .text(copied) }
+            if selectionLength == 0 { return .nothing }
+            guard selectionLength != nil, let selected, !selected.isEmpty else { return .unknown }
+            return .text(selected)
+        }
+    }
+
+    /// What goes back where the paste was; nil when what it replaced can't be brought back, and
+    /// taking the paste out would leave neither.
+    public static func restored(after replaced: Replaced) -> String? {
+        switch replaced {
+        case .nothing: ""
+        case .text(let text): text
+        case .unknown: nil
+        }
+    }
+
     /// The paste's length as a field counts it: in UTF-16 units, the way Accessibility ranges run.
     public static func length(of pasted: String) -> Int { pasted.utf16.count }
 }

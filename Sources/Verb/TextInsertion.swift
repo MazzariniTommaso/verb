@@ -272,6 +272,8 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     /// The clipboard as it was at a change count, so the next dictation doesn't read it again.
     private var known: (count: Int, items: [[NSPasteboard.PasteboardType: Data]])?
     var hasPreviousClipboard: Bool { pastedChangeCount != nil }
+    /// What the last paste took the place of, for ⌃⌘Z to put back.
+    private(set) var replaced = LastPaste.Replaced.unknown
     /// The watch for an app slow to copy; it ends at the next thing Verb does with the clipboard.
     private var lateCopy: Task<Void, Never>?
     func copy(_ text: String) { lateCopy?.cancel(); NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string); pastedChangeCount = nil; previousClipboard = []; late = nil }
@@ -439,6 +441,9 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         // or firing their input events. Use the application's normal paste path.
         guard stage(text, html: html), let changeCount = pastedChangeCount else { return "Clipboard unavailable · kept as your last dictation" }
         guard target.stillMatches(requireSelection: requireSelection) else { restoreClipboard(); return Self.keptMoved }
+        // Read before the paste: what is selected now is what it takes the place of.
+        let element = target.element, selected = element.flatMap(TextTarget.selectedRange)
+        replaced = .seen(selectionLength: selected.map { $0.length }, selected: (selected?.length ?? 0) > 0 ? element.flatMap { TextTarget.attribute($0, kAXSelectedTextAttribute) as? String } : nil, copied: copied)
         guard Self.postCommand(CommandKeys.paste) else { restoreClipboard(); return "Could not send paste · kept as your last dictation" }
         posted = Date()
         restoreWhenRead(changeCount)
