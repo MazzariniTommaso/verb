@@ -22,8 +22,9 @@ public enum InsertionPolicy {
     public static func verdict(hasElement: Bool, role: String?, hasTextRange: Bool, bundleID: String, isVerb: Bool, editable: Bool = false) -> Verdict {
         guard hasElement, !isVerb else { return .none }
         if hasTextRange || textRoles.contains(role ?? "") { return .textField }
-        // A page or a list with nothing editable in it, as after Show Desktop: nowhere to type.
-        if !editable, noTextRoles.contains(role ?? "") { return .none }
+        // A page or a list with nothing editable in it, as after Show Desktop: nowhere to type. A terminal or a
+        // code editor that draws its own text shows only its window: there the paste is tried.
+        if !editable, noTextRoles.contains(role ?? ""), !(role == "AXWindow" && CodeBundles.isCode(bundleID)) { return .none }
         // The desktop and Finder windows take files, not text.
         if bundleID == "com.apple.finder" { return .none }
         return .unknown

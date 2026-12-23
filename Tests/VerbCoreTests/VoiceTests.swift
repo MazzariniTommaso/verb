@@ -317,6 +317,11 @@ final class VoiceTests: XCTestCase {
         for role in ["AXList", "AXOutline", "AXTable", "AXScrollArea", "AXImage", "AXButton", "AXWindow", "AXApplication", "AXSplitGroup"] {
             XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: role, hasTextRange: false, bundleID: "com.apple.Safari", isVerb: false, editable: false), .none, role)
         }
+        // Terminals and code editors that draw their own text show only their window: paste there.
+        for bundleID in ["com.mitchellh.ghostty", "net.kovidgoyal.kitty", "dev.zed.Zed", "com.jetbrains.intellij"] {
+            XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXWindow", hasTextRange: false, bundleID: bundleID, isVerb: false, editable: false), .unknown, bundleID)
+        }
+        XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXList", hasTextRange: false, bundleID: "com.apple.dt.Xcode", isVerb: false, editable: false), .none, "A list takes no text, in an editor too")
         XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXWebArea", hasTextRange: false, bundleID: "notion.id", isVerb: false, editable: true), .unknown, "An editable ancestor: paste")
         XCTAssertEqual(InsertionPolicy.verdict(hasElement: true, role: "AXTextArea", hasTextRange: false, bundleID: "com.google.Chrome", isVerb: false, editable: false), .textField)
         // Apps that expose little keep the paste.
