@@ -78,3 +78,13 @@ public enum CopiedText {
         return result
     }
 }
+
+/// The watch for an app slower to copy than Verb waits: it gives the clipboard its contents back
+/// over that late copy, and never over one of yours.
+public enum LateCopy {
+    public enum Step: Equatable, Sendable { case wait, putBack, stop }
+    /// Only a clipboard nothing has touched is watched. A password isn't put back later.
+    public static func isWatched(changed: Bool, holdsPassword: Bool) -> Bool { !changed && !holdsPassword }
+    /// At each look. A change after ⌘ was seen down since the watch began is taken for your own ⌘C.
+    public static func step(changed: Bool, commandSeen: Bool) -> Step { !changed ? .wait : commandSeen ? .stop : .putBack }
+}

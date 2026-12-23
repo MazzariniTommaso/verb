@@ -4,6 +4,16 @@ import XCTest
 /// Text that fits the field it goes into, words learned from corrections, names read from the
 /// field, formatted snippets, and the richer totals.
 final class FieldTests: XCTestCase {
+    func testTheClipboardIsWatchedOnlyWhileNothingElseTouchedIt() {
+        XCTAssertTrue(LateCopy.isWatched(changed: false, holdsPassword: false))
+        XCTAssertFalse(LateCopy.isWatched(changed: true, holdsPassword: false), "the app copied in time, a whole line included: a later change isn't it")
+        XCTAssertFalse(LateCopy.isWatched(changed: false, holdsPassword: true))
+        XCTAssertEqual(LateCopy.step(changed: false, commandSeen: false), .wait)
+        XCTAssertEqual(LateCopy.step(changed: false, commandSeen: true), .wait)
+        XCTAssertEqual(LateCopy.step(changed: true, commandSeen: false), .putBack)
+        XCTAssertEqual(LateCopy.step(changed: true, commandSeen: true), .stop, "your own copy stays on the clipboard")
+    }
+
     let ordinary: (String) -> Bool = { ["domani", "il", "ciao", "e", "poi", "ok", "the", "report", "va", "vado", "cloud", "merge", "code", "verb", "mario"].contains($0) }
 
     func testDictationFitsTheTextAroundTheCursor() {
