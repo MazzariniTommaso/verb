@@ -1258,7 +1258,7 @@ struct SheetWriting: Equatable {
         if let next, let pending = waiting.removeValue(forKey: next) { outcome = .none; start(pending); return }
         if recordingPhase == .idle { reset() } else { endRunPhase() }
         // A recording cancelled while this one was written still waits for Restore: that is what to say, not this ending.
-        if restorable != nil, outcome != .failed { status = "Recording cancelled"; outcome = .cancelled }
+        if restorable != nil, !outcome.isFailure { status = "Recording cancelled"; outcome = .cancelled }
     }
     /// The target of a dictation said while another was still being written: the paste before it
     /// moved the cursor, so a field still in front is read again, and any other stays as it was.
