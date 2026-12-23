@@ -32,6 +32,7 @@ def read():
  n=int(line.split(b':')[1]);assert sys.stdin.buffer.readline()==b'\r\n'
  return json.loads(sys.stdin.buffer.read(n))
 
+def received():Path(sys.argv[0]+'.sent').write_text('')
 def reply(event,result):emit({'jsonrpc':'2.0','id':event['id'],'result':result})
 model={'id':'live-model','name':'Live model','description':'Current fixture model'}
 if provider=='claude' and 'auth' in args:
@@ -39,7 +40,7 @@ if provider=='claude' and 'auth' in args:
 if provider=='cursor' and args==['status']:print('Logged in as fixture');sys.exit(0)
 if provider=='cursor' and '--list-models' in args:print('live-model - Live model\n');sys.exit(0)
 if ('--print' in args or ('-p' in args and '--input-format' not in args) or 'exec' in args):
- text=sys.stdin.read();assert 'gatto' in text or 'cat' in text
+ text=sys.stdin.read();received();assert 'gatto' in text or 'cat' in text
  if provider=='claude':
   assert '--safe-mode' in args and args[args.index('--tools')+1]=='' and '--system-prompt' not in args
   prompt=args[args.index('--system-prompt-file')+1]
@@ -53,6 +54,7 @@ while True:
  e=read()
  if e is None:break
  m=e.get('method')
+ if m in ('session.create','session.send','session/prompt'):received()
  if e.get('type')=='control_request':
   emit({'type':'control_response','response':{'subtype':'success','request_id':e['request_id'],'response':{'models':[{'value':'live-model','displayName':'Alias','description':'Live model · Fast','resolvedModel':'resolved-live'}]}}})
  elif m=='initialize':reply(e,{'protocolVersion':1})

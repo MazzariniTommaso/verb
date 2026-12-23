@@ -87,7 +87,7 @@ extension AppModel {
         case .failed(let retry):
             guard retry else { return t.message(status) }
             // With history off the recording is only held, and quitting removes it.
-            if let failedID, unkept.contains(failedID) { return t("Didn’t work · retry until you quit", "Non riuscita · riprova finché non chiudi") }
+            if let failedID, unkept.contains(failedID) { return t("Didn’t work · retry before you quit Verb", "Non riuscita · riprova prima di chiudere Verb") }
             return t("Didn’t work · recording saved", "Non riuscita · registrazione salvata")
         case .blocked(let reason): return blockedSentence(reason, t)
         case .wordOffer:

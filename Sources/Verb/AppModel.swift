@@ -1550,7 +1550,7 @@ struct SheetWriting: Equatable {
                 // Escape while it is written: the words stay in History, and Restore offers them for a few seconds.
                 if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept, target: target, settings: snapshot, library: words, terms: terms, code: code) }
                 let unanswered = record.mode == .ask ? (error as? NoWriter)?.problem : nil
-                status = cancelled ? (!keptRecording ? "Cancelled" : unkept.contains(record.id) ? "Cancelled · retry until you quit" : "Cancelled · recording saved") : record.mode == .command ? "Couldn't apply the edit" : unanswered?.sentence ?? (record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"); outcome = cancelled ? .cancelled : unanswered.map { .noWriter($0, wordsKept: !record.rawText.isEmpty) } ?? .failed
+                status = cancelled ? (!keptRecording ? "Cancelled" : unkept.contains(record.id) ? "Cancelled · retry before you quit Verb" : "Cancelled · recording saved") : record.mode == .command ? "Couldn't apply the edit" : unanswered?.sentence ?? (record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"); outcome = cancelled ? .cancelled : unanswered.map { .noWriter($0, wordsKept: !record.rawText.isEmpty) } ?? .failed
                 let kept = keptRecording ? " " + (snapshot.retention == .none ? AppModel.heldForRetry : AppModel.savedForRetry) : ""
                 if !cancelled { notify(error.localizedDescription + kept, onScreen: error.onScreen + kept) }
             }

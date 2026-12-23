@@ -322,6 +322,8 @@ public final class HarnessClient: @unchecked Sendable {
         return try await withTaskCancellationHandler {
             _ = try HarnessPolicy.subscriptionAccount(.copilot, await copilotAccount(child))
             let options: [String: Any] = ["model": settings.harnessOptions.model, "clientName": "Verb", "workingDirectory": directory.path, "systemMessage": ["mode": "replace", "content": system], "availableTools": [], "toolFilterPrecedence": "excluded", "mcpServers": [:], "customAgents": [], "requestPermission": true, "requestUserInput": false, "enableSessionTelemetry": false, "enableSessionStore": false, "enableFileHooks": false, "enableHostGitOperations": false, "enableSkills": false, "enableOnDemandInstructionDiscovery": false, "customAgentsLocalOnly": true, "enableConfigDiscovery": false, "mcpOAuthTokenStorage": "in-memory", "skipEmbeddingRetrieval": true, "embeddingCacheStorage": "in-memory", "memory": ["enabled": false], "streaming": false]
+            // The session is opened with your instructions, so it is checked here too.
+            try await confirmRemote(settings, stillAllowed)
             let session = try await child.request("session.create", options, id: 2)
             guard let id = session["sessionId"] as? String else { throw VerbError("Copilot could not start a text-only session.") }
             _ = try await child.request("session.options.update", ["sessionId": id, "skipCustomInstructions": true, "customAgentsLocalOnly": true, "coauthorEnabled": false, "manageScheduleEnabled": false, "installedPlugins": [], "includedBuiltinSkills": []], id: 4)

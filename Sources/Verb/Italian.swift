@@ -156,7 +156,7 @@ enum Italian {
         "Processing was cancelled.": "Elaborazione annullata.",
         "Cancelled": "Annullata",
         "Cancelled · recording saved": "Annullata · registrazione salvata",
-        "Cancelled · retry until you quit": "Annullata · riprova finché non chiudi",
+        "Cancelled · retry before you quit Verb": "Annullata · riprova prima di chiudere Verb",
         "Verb was closed during this dictation. Retry the saved audio.": "Verb è stato chiuso durante questa dettatura. Riprova con l’audio salvato.",
         "This note changed in another app. Your version is saved beside it.": "Questa nota è cambiata in un’altra app. La tua versione è salvata accanto.",
         "Allow remote processing to read your account and model list.": "Consenti l’elaborazione remota per leggere il tuo account e l’elenco dei modelli.",

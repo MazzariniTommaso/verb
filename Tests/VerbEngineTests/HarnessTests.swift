@@ -41,6 +41,7 @@ final class HarnessTests: XCTestCase {
             settings.harnessOptions.provider = provider; settings.harnessOptions.model = "live-model"; settings.harnessOptions.executable = try fixture(provider)
             do { _ = try await ModelClient().edit(text: "Ehm, il gatto è sul divano.", style: .natural, vocabulary: [], settings: settings, key: "", stillAllowed: { false }); XCTFail("\(provider.rawValue): nothing may be sent") }
             catch { XCTAssertTrue(error.localizedDescription.hasPrefix("Remote processing is off."), provider.rawValue + ": " + error.localizedDescription) }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: settings.harnessOptions.executable + ".sent"), provider.rawValue + " was handed your words or your instructions")
         }
     }
     func testClaudeCodeIsNeverStartedWithTheTextOnceRemoteProcessingIsOff() async throws {
