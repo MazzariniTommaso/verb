@@ -15,7 +15,7 @@ public enum KeyRole {
         case unknown
     }
     /// `editLastDictation`: nothing is selected, but the last dictation is still where it went:
-    /// it is selected first, then edited.
+    /// it is edited as a selection would be, and selected only as the new text goes in.
     public enum Action: Equatable, Sendable { case dictate, edit, editLastDictation, request, selectFirst }
 
     /// `lastPaste` is whether the last paste is still right before the cursor (see `LastPaste`).

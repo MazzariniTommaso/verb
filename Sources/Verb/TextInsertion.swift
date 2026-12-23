@@ -274,6 +274,8 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     var hasPreviousClipboard: Bool { pastedChangeCount != nil }
     /// What the last paste took the place of, for ⌃⌘Z to put back.
     private(set) var replaced = LastPaste.Replaced.unknown
+    /// Whether the last insert got as far as sending ⌘V to the app.
+    private(set) var sentPaste = false
     /// The watch for an app slow to copy; it ends at the next thing Verb does with the clipboard.
     private var lateCopy: Task<Void, Never>?
     func copy(_ text: String) { lateCopy?.cancel(); NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string); pastedChangeCount = nil; previousClipboard = []; late = nil }
@@ -396,6 +398,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     /// `late` is called if the app takes the paste after Verb said it hadn't. `asked` is the paste key,
     /// just pressed.
     func insert(_ text: String, html: String? = nil, target: TextTarget?, requireSelection: Bool = false, copied: String? = nil, asked: Bool = false, recording: () -> Bool = { false }, late: (() -> Void)? = nil) async throws -> String {
+        sentPaste = false
         guard var target else { return Self.keptNoField }
         guard !target.secure else { return "Sensitive field · ready to copy" }
         guard AXIsProcessTrusted() else { return "Accessibility is off · kept as your last dictation" }
@@ -445,7 +448,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         let element = target.element, selected = element.flatMap(TextTarget.selectedRange)
         replaced = .seen(selectionLength: selected.map { $0.length }, selected: (selected?.length ?? 0) > 0 ? element.flatMap { TextTarget.attribute($0, kAXSelectedTextAttribute) as? String } : nil, copied: copied)
         guard Self.postCommand(CommandKeys.paste) else { restoreClipboard(); return "Could not send paste · kept as your last dictation" }
-        posted = Date()
+        posted = Date(); sentPaste = true
         restoreWhenRead(changeCount)
         // The app takes the paste by reading the clipboard, most within a tenth of a second. One
         // that hasn't in a second likely had nowhere to put it: the text stays on the clipboard

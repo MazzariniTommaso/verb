@@ -49,6 +49,8 @@ struct RunSession {
     var early: TranscriptAhead?
     /// What was already heard, for a dictation restored after it was cancelled while it was written: it is not heard again.
     var transcript: String?
+    /// The last dictation, which a voice edit made with nothing selected is about.
+    var edits: PastedText? = nil
 }
 /// A recording that is to be written down: it runs at once, or waits for the ones before it.
 struct PendingRun {
@@ -440,6 +442,7 @@ struct SheetWriting: Equatable {
     private var operation: UUID?
     private var activeRecord: DictationRecord?
     private var activeTarget: TextTarget?
+    private var sessionEdits: PastedText?
     private var anchorTask: Task<Void, Never>?
     /// Dictations pasted so far, and how many there were when `activeTarget` was read.
     private var pastes = 0, pastesAtTarget = 0
@@ -913,8 +916,9 @@ struct SheetWriting: Equatable {
         StartLog.down(mode)
         // Only what starting needs; the title and the text before the cursor are read once the microphone runs.
         let seen = TextTarget.capture(includeSelection: mode != .dictation, details: false)
-        // The edit keys with nothing selected take the dictation just made, if it is still right before the cursor.
-        let target = mode == .command ? (selectingLastPaste(seen) ?? seen) : seen
+        let target = seen
+        // The edit keys with nothing selected edit the dictation just made, if it is still right before the cursor.
+        let edits = mode == .command ? pasteToEdit(seen) : nil
         let verdict = target.map { "\($0.verdict)" } ?? "none", role = target?.role ?? "none", app = target?.bundleID ?? "none"
         StartLog.mark("capture", "app \(app), role \(role), verdict \(verdict), unanswered \(target?.unanswered ?? false)")
         // The overlay stands on the screen of the window being written in, whatever comes of this press.
@@ -924,9 +928,9 @@ struct SheetWriting: Equatable {
             // The edit keys only edit: with nothing selected, or nowhere to edit, they say so before the microphone opens.
             // Editors such as VS Code and Sublime Text don't show their selection to Accessibility:
             // it is then read by copying it, once the keys are up (see run).
-            guard KeyRole.action(for: mode, selection: selectionKind(of: target)) == .edit else { hint("Select some text first."); return }
+            guard edits != nil || KeyRole.action(for: mode, selection: selectionKind(of: target)) == .edit else { hint("Select some text first."); return }
             let most = RewriteBudget.maxWords(settings.cleanupProvider)
-            if let text = target?.selection, text.split(whereSeparator: \.isWhitespace).count > most { hint("Select at most \(most) words for a voice edit."); return }
+            if let text = edits?.text ?? target?.selection, text.split(whereSeparator: \.isWhitespace).count > most { hint("Select at most \(most) words for a voice edit."); return }
             guard settings.cleanupProvider != .off else { hint("Choose a writing model in Models first."); notify("Enable a writing model in Models to use voice editing."); return }
             guard writerReady else { hint("The writing model isn’t ready. Set it up in Models."); return }
         }
@@ -939,7 +943,7 @@ struct SheetWriting: Equatable {
         meetingOffer = nil
         sessionSite = nil
         if case .recording(let started) = meeting { dictationInMeeting = Date().timeIntervalSince(started) }
-        sessionTerms = []; sessionCode = nil
+        sessionTerms = []; sessionCode = nil; sessionEdits = edits
         // A model sent away while idle comes back while you speak.
         if settings.speechProvider == .onDevice { let variant = settings.localModel; Task { [weak self] in try? await self?.speech.prepare(variant) } }
         let id = UUID(); operation = id; activeTarget = target; pastesAtTarget = pastes; sessionSettings = settings; sessionLibrary = library
@@ -1190,7 +1194,8 @@ struct SheetWriting: Equatable {
         let early = ahead?.id == record.id ? ahead : nil
         ahead = nil
         return RunSession(settings: sessionSettings ?? settings, library: sessionLibrary ?? library, terms: sessionTerms, code: sessionCode, site: sessionSite,
-                          held: holdPaste, problem: recordingProblem, handsFree: handsFree, early: early, transcript: nil)
+                          held: holdPaste, problem: recordingProblem, handsFree: handsFree, early: early, transcript: nil,
+                          edits: record.mode == .command ? sessionEdits : nil)
     }
     /// A recording starts to be written at once, or waits for the ones said before it.
     private func submit(_ pending: PendingRun) {
@@ -1324,7 +1329,7 @@ struct SheetWriting: Equatable {
                 }
                 if record.mode == .command {
                     setPhase(.polishing)
-                    var selection = selectedText ?? ""
+                    var selection = session.edits?.text ?? selectedText ?? ""
                     if selection.isEmpty, let target { selection = try await inserter.copySelection(for: target) ?? ""; copiedSelection = selection }
                     // Nothing selected after all, in an app that hides its selection: the recording is dropped.
                     if selection.isEmpty { try discard(record); status = "Select some text first."; outcome = .hint; return }
@@ -1440,8 +1445,13 @@ struct SheetWriting: Equatable {
                     else if target == nil, retrying { record.delivery = TextInserter.retried }
                     else {
                         let entry = record.id, app = target?.appName ?? ""
-                        record.delivery = snapshot.autoInsert ? try await inserter.insert(text, html: html, target: target, requireSelection: record.mode == .command, copied: copiedSelection,
-                                                                                       recording: { self.recordingPhase != .idle }, late: { self.pasteTakenLate(entry, app: app) }) : "Ready to copy"
+                        if !snapshot.autoInsert { record.delivery = "Ready to copy" }
+                        else if let paste = session.edits {
+                            record.delivery = try await replace(paste, with: text, html: html, late: { self.pasteTakenLate(entry, app: app) })
+                        } else {
+                            record.delivery = try await inserter.insert(text, html: html, target: target, requireSelection: record.mode == .command, copied: copiedSelection,
+                                                                        recording: { self.recordingPhase != .idle }, late: { self.pasteTakenLate(entry, app: app) })
+                        }
                     }
                 }
                 RunLog.mark(id, record.delivery.hasPrefix("Paste sent") ? "paste sent" : "kept, not pasted")

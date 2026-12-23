@@ -10,9 +10,9 @@ struct PastedText {
     let replaced: LastPaste.Replaced
 }
 
-// The last paste, found again in its field: the edit keys take it as the selection when nothing is
-// selected, and the undo keys take it out. Both ask `LastPaste` first, and nothing is touched unless
-// the field in front still holds exactly that text right before the cursor.
+// The last paste, found again in its field: the edit keys edit it when nothing is selected, and the
+// undo keys take it out. Both ask `LastPaste` first, and nothing is touched unless the field in front
+// still holds exactly that text right before the cursor.
 
 extension AppModel {
     /// Remembers a paste that went in. Text that was only kept, or went nowhere, is not remembered.
@@ -21,9 +21,10 @@ extension AppModel {
         lastPaste = PastedText(text: text, at: Date(), target: target, replaced: inserter.replaced)
     }
 
-    /// Whether the last paste is still right before the cursor of the field `now`, within `window`.
-    func lastPasteVerdict(of now: TextTarget?, window: TimeInterval) -> LastPaste.Verdict {
-        guard let paste = lastPaste else { return .expired }
+    /// Whether a paste, the last one unless another is named, is still right before the cursor of
+    /// the field `now`, within `window`.
+    func lastPasteVerdict(of now: TextTarget?, paste: PastedText? = nil, window: TimeInterval) -> LastPaste.Verdict {
+        guard let paste = paste ?? lastPaste else { return .expired }
         func sameField() -> Bool {
             guard let now, now.pid == paste.target.pid, let then = paste.target.element, let element = now.element else { return false }
             let terminal = CodeBundles.terminals.contains(paste.target.bundleID)
@@ -40,19 +41,35 @@ extension AppModel {
     }
 
     /// The edit keys with nothing selected: the dictation just made, if it is still right before the
-    /// cursor, is selected so the edit goes on as with any selection. Nil leaves everything as it was,
-    /// and the keys ask for a selection. Not done when the edit couldn't start anyway, so the text is
-    /// never left selected for nothing.
-    func selectingLastPaste(_ seen: TextTarget?) -> TextTarget? {
-        guard let seen, let paste = lastPaste, ownEditor == nil, seen.pid != ProcessInfo.processInfo.processIdentifier, !seen.secure,
-              settings.cleanupProvider != .off, writerReady, let element = seen.element, let cursor = seen.range,
+    /// cursor. Nothing is selected yet: that waits until the new text goes in (`replace`), so an edit
+    /// that doesn't happen leaves the field as it was.
+    func pasteToEdit(_ seen: TextTarget?) -> PastedText? {
+        guard let seen, let paste = lastPaste, ownEditor == nil, seen.pid != ProcessInfo.processInfo.processIdentifier, !seen.secure, seen.element != nil, seen.range != nil,
               KeyRole.action(for: .command, selection: selectionKind(of: seen), lastPaste: lastPasteVerdict(of: seen, window: LastPaste.editWindow)) == .editLastDictation else { return nil }
+        return paste
+    }
+
+    /// An edit of the last dictation goes in: it is selected now that the new text is ready, if it is
+    /// still right before the cursor, and the new text takes its place. When nothing is sent to the
+    /// app, the cursor goes back where it was.
+    func replace(_ paste: PastedText, with text: String, html: String?, late: @escaping () -> Void) async throws -> String {
+        let now = TextTarget.capture(details: false)
+        // Its age was checked when the keys went down.
+        guard let element = now?.element, let cursor = now?.range, lastPasteVerdict(of: now, paste: paste, window: .infinity) == .ready else { return TextInserter.keptMoved }
         let length = LastPaste.length(of: paste.text)
-        guard setRange(CFRange(location: cursor.location - length, length: length), of: element) else { return nil }
-        // An app that took the range but shows another text there: the cursor goes back where it was.
-        if let again = TextTarget.capture(includeSelection: true, details: false), again.selection == paste.text { return again }
-        _ = setRange(cursor, of: element)
-        return nil
+        guard setRange(CFRange(location: cursor.location - length, length: length), of: element) else { return TextInserter.keptMoved }
+        var sent = false
+        defer { if !sent { _ = setRange(cursor, of: element) } }
+        // An app that took the range may show another text there.
+        guard let selected = TextTarget.capture(includeSelection: true), selected.selection == paste.text else { return TextInserter.keptMoved }
+        do {
+            let delivery = try await inserter.insert(text, html: html, target: selected, requireSelection: true, late: late)
+            sent = inserter.sentPaste
+            return delivery
+        } catch {
+            sent = inserter.sentPaste
+            throw error
+        }
     }
 
     /// The undo keys: the text Verb just pasted comes out again, and what it replaced goes back, if it
