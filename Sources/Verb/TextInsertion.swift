@@ -542,7 +542,8 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
                     var commandSeen = false
                     for _ in 0..<40 {
                         try? await Task.sleep(nanoseconds: 50_000_000)
-                        if Task.isCancelled { return false }
+                        // Cut short, it can't say: there may have been a selection.
+                        if Task.isCancelled { return true }
                         // ⌘ held counts too: with secure input on, the keys themselves aren't seen.
                         commandSeen = commandSeen || Self.commandKeyDown
                         let step = LateCopy.step(changed: board.changeCount != now, inputSeen: commandSeen || self.userInput() != input)
