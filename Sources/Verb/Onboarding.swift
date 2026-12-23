@@ -627,7 +627,7 @@ private struct ModelsPage: View {
                     Button { NSWorkspace.shared.open(URL(string: "https://ollama.com/download/mac")!) } label: { Label(t("Install Ollama", "Installa Ollama"), systemImage: "arrow.up.right") }
                         .buttonStyle(VerbButtonStyle(kind: .link)).fixedSize()
                 }
-            } else if model.writerModels.contains(model.settings.cleanupModel) {
+            } else if OllamaModel.isInstalled(model.settings.cleanupModel, in: model.writerModels) {
                 StatusLabel(text: t("\(Self.writerName(model.settings.cleanupModel)) is ready on this Mac, offline.", "\(Self.writerName(model.settings.cleanupModel)) è pronto su questo Mac, offline."), symbol: "checkmark.circle", tone: .success)
             } else if model.downloadingWriter {
                 DownloadProgress()

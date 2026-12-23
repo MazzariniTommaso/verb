@@ -14,6 +14,17 @@ final class HarnessPolicyTests: XCTestCase {
         settings.harnessOptions.provider = .claude; XCTAssertEqual(settings.harnessOptions.model, "haiku")
         settings.harnessOptions.provider = .codex; XCTAssertEqual(settings.harnessOptions.model, "account-model")
     }
+    func testAModelNamedWithoutATagIsItsLatest() {
+        XCTAssertTrue(OllamaModel.isInstalled("gemma3", in: ["gemma3:latest"]))
+        XCTAssertTrue(OllamaModel.isInstalled("gemma3:latest", in: ["gemma3"]))
+        XCTAssertTrue(OllamaModel.isInstalled("qwen3:4b", in: ["gemma3:latest", "qwen3:4b"]))
+        XCTAssertFalse(OllamaModel.isInstalled("gemma3", in: ["gemma3:4b"]), "another tag is another model")
+        XCTAssertFalse(OllamaModel.isInstalled("gemma3:4b", in: ["gemma3:latest"]))
+        XCTAssertTrue(OllamaModel.isInstalled("localhost:5000/gemma3", in: ["localhost:5000/gemma3:latest"]), "a port is not a tag")
+        var settings = Settings(); settings.cleanupProvider = .local; settings.cleanupModel = "gemma3"
+        XCTAssertNil(WriterProblem.of(settings, ollamaInstalled: true, localModels: ["gemma3:latest"], cliFound: false, cliModels: nil))
+    }
+
     func testARequestOrAnEditWithNoUsableWriterNamesTheCause() {
         var settings = Settings()
         let model = settings.cleanupModel

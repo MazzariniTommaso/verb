@@ -427,6 +427,16 @@ public extension Error {
     var onScreen: String { [localizedDescription, (self as? VerbError)?.detail].compactMap { $0 }.joined(separator: " ") }
 }
 
+/// Ollama's names for its models, as it lists those installed.
+public enum OllamaModel {
+    /// Whether this model is among the installed ones. A name without a tag is its “latest”.
+    public static func isInstalled(_ name: String, in installed: [String]) -> Bool {
+        // The tag follows a colon in the last part of the name; one before it is a server's port.
+        func tagged(_ name: String) -> String { name.split(separator: "/").last?.contains(":") == true ? name : name + ":latest" }
+        return installed.contains { tagged($0) == tagged(name) }
+    }
+}
+
 /// Why a request or an edit has no writing model to go to.
 public enum WriterProblem: Equatable, Sendable {
     /// No writing model is chosen.
@@ -445,7 +455,7 @@ public enum WriterProblem: Equatable, Sendable {
         case .off: return .off
         case .local:
             if !ollamaInstalled { return .noOllama }
-            return localModels?.contains(settings.cleanupModel) == false ? .notDownloaded : nil
+            return localModels.map { OllamaModel.isInstalled(settings.cleanupModel, in: $0) } == false ? .notDownloaded : nil
         case .endpoint:
             guard (try? EndpointPolicy.validate(settings.cleanupEndpoint, allowRemote: true)) != nil else { return .notSetUp }
             let model = settings.hostedCleanupModel.trimmingCharacters(in: .whitespacesAndNewlines)

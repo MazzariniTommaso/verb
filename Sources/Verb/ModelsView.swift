@@ -140,7 +140,7 @@ struct ModelsView: View {
                 .font(Typeface.text(TypeSize.body)).foregroundStyle(Palette.textSecondary).lineSpacing(leading(TypeSize.body, Leading.reading)).fixedSize(horizontal: false, vertical: true).measure()
             VerbField(label: t("Ollama model", "Modello Ollama"), text: $model.settings.cleanupModel, mono: true)
             HStack(spacing: Space.sm) {
-                let installed = model.writerModels.contains(model.settings.cleanupModel)
+                let installed = OllamaModel.isInstalled(model.settings.cleanupModel, in: model.writerModels)
                 // The speech model comes first: while it's missing, its download is the page's one primary button.
                 let first = model.speechInstalled || model.settings.speechProvider == .endpoint
                 // Without Ollama nothing can download: installing it is the step, in the button's place.
@@ -156,7 +156,7 @@ struct ModelsView: View {
                 }
                 .buttonStyle(VerbButtonStyle(kind: .secondary))
                 Spacer()
-                if model.writerModels.contains(model.settings.cleanupModel) { StatusLabel(text: t("Ready on this Mac", "Pronto su questo Mac"), symbol: "checkmark.circle", tone: .success) }
+                if OllamaModel.isInstalled(model.settings.cleanupModel, in: model.writerModels) { StatusLabel(text: t("Ready on this Mac", "Pronto su questo Mac"), symbol: "checkmark.circle", tone: .success) }
             }
             if model.settings.cleanupModel != Self.lighterModel {
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {

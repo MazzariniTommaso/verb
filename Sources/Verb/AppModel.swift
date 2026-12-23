@@ -511,7 +511,7 @@ struct SheetWriting: Equatable {
     var writerReady: Bool {
         switch settings.cleanupProvider {
         case .off: return true
-        case .local: return writerModels.contains(settings.cleanupModel)
+        case .local: return OllamaModel.isInstalled(settings.cleanupModel, in: writerModels)
         case .endpoint: return !settings.hostedCleanupModel.isEmpty && (try? EndpointPolicy.validate(settings.cleanupEndpoint, allowRemote: settings.allowRemoteProcessing)) != nil
         case .harness: return settings.allowRemoteProcessing && harnessExecutable != nil && harnessCatalog?.models.contains(where: { $0.id == settings.harnessOptions.model }) == true
         }
@@ -2195,7 +2195,7 @@ struct SheetWriting: Equatable {
     /// Loads the local writing model and reads its instructions once, so the next dictation
     /// that needs it waits for neither. Skipped when it was done in the last 20 minutes.
     func warmWriter() {
-        guard services, settings.cleanupProvider == .local, settings.cleanupPolicy != .never, writerModels.contains(settings.cleanupModel),
+        guard services, settings.cleanupProvider == .local, settings.cleanupPolicy != .never, OllamaModel.isInstalled(settings.cleanupModel, in: writerModels),
               Date().timeIntervalSince(lastWarmUp) > Double(settings.idleMinutes > 0 ? min(20, settings.idleMinutes) : 20) * 60 else { return }
         lastWarmUp = Date()
         let snapshot = settings, vocabulary = library.vocabulary
