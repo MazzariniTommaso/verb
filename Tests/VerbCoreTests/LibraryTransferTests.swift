@@ -9,6 +9,12 @@ final class LibraryTransferTests: XCTestCase {
         let filled = SnippetVariables.fill("Oggi {data}, alle {ora}, {giorno}. Today {date} at {time}, {weekday}. Copied: {appunti}", now: date, clipboard: { "ciao" })
         XCTAssertEqual(filled, "Oggi 26 settembre 2026, alle 14:05, sabato. Today 26 September 2026 at 14:05, Saturday. Copied: ciao")
         XCTAssertEqual(SnippetVariables.fill("Nessuna variabile {qui}", now: date), "Nessuna variabile {qui}", "unknown names stay as written")
+        // A password on the clipboard goes into the text that is pasted, never into the one that is kept.
+        let withheld = SnippetVariables.fill("Accesso: {appunti} e {clipboard}.", now: date, clipboard: { String(SnippetVariables.secretMark) })
+        XCTAssertEqual(SnippetVariables.reveal(withheld, secret: "s3greto&\""), "Accesso: s3greto&\" e s3greto&\".")
+        XCTAssertEqual(SnippetVariables.withhold(withheld), "Accesso:  e .")
+        XCTAssertEqual(SnippetVariables.reveal("Ciao", secret: nil), "Ciao")
+        XCTAssertEqual(SnippetVariables.reveal("<p>" + String(SnippetVariables.secretMark) + "</p>", secret: RichText.escaped("a<b")), "<p>a&lt;b</p>")
     }
 
     func testTheCursorStopsWhereTheSnippetSays() {

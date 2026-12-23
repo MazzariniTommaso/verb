@@ -8,6 +8,11 @@ public enum SnippetVariables {
     /// Stands in for {cursore} until the text is in place. A private-use character, so no
     /// dictation or model ever writes it.
     public static let cursorMark: Character = "\u{E000}"
+    /// Stands in for a clipboard that holds a password, until the text is pasted: what is kept of
+    /// it, and what a writing model reads, never has the password.
+    public static let secretMark: Character = "\u{E001}"
+    public static func reveal(_ text: String, secret: String?) -> String { text.replacingOccurrences(of: String(secretMark), with: secret ?? "") }
+    public static func withhold(_ text: String) -> String { reveal(text, secret: nil) }
     public static let names = ["data", "ora", "giorno", "appunti", "cursore", "date", "time", "weekday", "clipboard", "cursor"]
     private static let pattern = try! NSRegularExpression(pattern: #"\{\s*(data|date|ora|time|giorno|weekday|appunti|clipboard|cursore|cursor)\s*\}"#, options: [.caseInsensitive])
 

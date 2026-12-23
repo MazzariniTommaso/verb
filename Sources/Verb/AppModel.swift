@@ -1338,9 +1338,16 @@ struct SheetWriting: Equatable {
                 var output = corrected
                 var warning: String? = problem, note: String?
                 // Snippets fill in their date, time and clipboard now; the cursor mark waits for the paste.
+                // A password on the clipboard is pasted and kept nowhere (see `SnippetVariables.secretMark`).
+                var secret: String?
                 var snippets = words.snippets.map { snippet -> Snippet in
                     var filled = snippet
-                    filled.expansion = SnippetVariables.fill(snippet.expansion, clipboard: { NSPasteboard.general.string(forType: .string) })
+                    filled.expansion = SnippetVariables.fill(snippet.expansion, clipboard: {
+                        let board = NSPasteboard.general, value = board.string(forType: .string)
+                        guard value != nil, board.types?.contains(TextInserter.concealed) == true else { return value }
+                        secret = value
+                        return String(SnippetVariables.secretMark)
+                    })
                     return filled
                 }
                 // In an editor or a terminal, spoken names become code, kept like snippets so a writing model can't touch them.
@@ -1445,14 +1452,14 @@ struct SheetWriting: Equatable {
                     pasted = FieldFormatting.adjust(pasted, before: context.before, after: context.after, isOrdinary: AppModel.isOrdinary, keep: keep, casing: casing)
                 }
                 let plain = SnippetVariables.placeCursor(in: plainly ? RichText.plain(fromMarkdown: output) : output).text
-                let (text, cursorBack) = SnippetVariables.placeCursor(in: pasted)
+                let (placed, cursorBack) = SnippetVariables.placeCursor(in: pasted), text = SnippetVariables.reveal(placed, secret: secret)
                 var html: String?
                 if formatted {
                     let body = RichText.html(fromMarkdown: output.trimmingCharacters(in: .whitespaces)).replacingOccurrences(of: String(SnippetVariables.cursorMark), with: "")
-                    html = (text.hasPrefix(" ") ? "&nbsp;" : "") + body + (text.hasSuffix(" ") ? "&nbsp;" : "")
+                    html = (text.hasPrefix(" ") ? "&nbsp;" : "") + SnippetVariables.reveal(body, secret: secret.map(RichText.escaped)) + (text.hasSuffix(" ") ? "&nbsp;" : "")
                 }
-                output = plain
-                record.text = output; record.status = .completed; record.error = warning ?? note; record.processingSeconds = Date().timeIntervalSince(started)
+                output = SnippetVariables.reveal(plain, secret: secret)
+                record.text = SnippetVariables.withhold(plain); record.status = .completed; record.error = warning ?? note; record.processingSeconds = Date().timeIntervalSince(started)
                 if record.mode == .dictation { record.fixes = fixes }
                 latestText = output; latestOriginal = record.rawText
                 setPhase(.inserting)

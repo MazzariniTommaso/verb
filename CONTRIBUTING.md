@@ -15,7 +15,7 @@ These are what make Verb trustworthy. A change that breaks one of them won't be 
    - A dictation that couldn't be pasted waits as the last dictation.
 4. **The clipboard belongs to the user.** It is always given back after a paste. It is never overwritten when a paste can't happen.
 5. **Secrets go in the Keychain** (`Secrets` in `Services.swift`). They never go in `settings.json`, in logs or in error messages.
-6. **Nothing read from other apps is stored.** The text around the cursor and the typing memory stay in memory, for the duration of one dictation. A request's selection goes to the writing model and nowhere else; the answers of a conversation stay in memory for ten minutes after its box closes. Words you retype after a dictation wait as suggestions in memory; a word turned down is kept only as a digest.
+6. **Nothing read from other apps is stored, with one exception: History keeps the text before and after an edit.** The text around the cursor and the typing memory stay in memory, for the duration of one dictation. A voice edit or a transform is kept with the selection it changed and what it became. A clipboard marked concealed, as a password manager marks a password, is never stored: a `{clipboard}` snippet filled from it is kept without it. A request's selection goes to the writing model and nowhere else; the answers of a conversation stay in memory for ten minutes after its box closes. Words you retype after a dictation wait as suggestions in memory; a word turned down is kept only as a digest.
 7. **A writing model never changes meaning silently.** `CleanupGuard` stays on the path of every clean-up.
 8. **Subscription CLIs stay sandboxed.**
    - No shell, and no text in `argv`.
