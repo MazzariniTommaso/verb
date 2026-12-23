@@ -306,7 +306,7 @@ struct SheetWriting: Equatable {
     var sessionSite: Site?
     /// Where the answer can go, and whether Return and Escape act on the box: until another key or a click.
     var answerTarget: TextTarget?
-    var answerArmed = false
+    @Published var answerArmed = false
     /// Whether a key or a click has come since the box appeared.
     var cardKeys = ArmedKeys()
     /// The keys held for the dictation, voice edit or request being recorded.
@@ -630,7 +630,8 @@ struct SheetWriting: Equatable {
             guard let self else { return }
             if key == 53 { self.closeAnswer() } else { self.useAnswer() }
         }
-        hotkeys.onAnyOtherKey = { [weak self] in self?.cardKeys.inputCame(); self?.answerArmed = false }
+        // Set only on a change: this hears every key and click on the Mac.
+        hotkeys.onAnyOtherKey = { [weak self] in self?.cardKeys.inputCame(); if self?.answerArmed == true { self?.answerArmed = false } }
         recorder.onOpened = { [weak self] id, name, seconds in StartLog.mark("first sound", "microphone took \(Int(seconds * 1000)) ms"); self?.microphoneOpened(id: id, name: name, seconds: seconds) }
         // Someone who has dictated for a while is past the first days: no hints for beginners.
         if settings.coaching?.firstRun == nil { settings.coachingState.firstRun = stats.dictations > 20 ? .distantPast : Date() }

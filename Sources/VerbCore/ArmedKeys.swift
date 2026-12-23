@@ -14,6 +14,16 @@ public struct ArmedKeys: Sendable, Equatable {
     public var mayArm: Bool { !movedOn }
 }
 
+/// What Return does with the answer box: the box's main button is this action.
+public enum AnswerReturn: Equatable, Sendable {
+    case openFile, insert, copy, close
+    public static func of(files: Bool, text: Bool, canInsert: Bool) -> AnswerReturn {
+        if files { return .openFile }
+        if !text { return .close }
+        return canInsert ? .insert : .copy
+    }
+}
+
 /// How long after the keys of a voice edit, a request or a dictation went down another key
 /// still shows they were for a shortcut.
 public enum UnspokenHold {

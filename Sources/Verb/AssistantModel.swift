@@ -20,6 +20,7 @@ struct AnswerCard: Equatable, Identifiable {
     var problem: String?
     /// The answer can go into the field the request was made in.
     var canInsert = false
+    var onReturn: AnswerReturn { .of(files: !files.isEmpty, text: !text.isEmpty, canInsert: canInsert) }
 }
 
 /// The parts of a long recording written down while it still records, cut where the final pass

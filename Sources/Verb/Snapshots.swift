@@ -285,6 +285,7 @@ import VerbEngine
             OverlayState(name: "answer", size: OverlayState.box, apply: { idle(); model.outcome = .delivered; model.answer = AnswerCard(request: question, text: answer, canInsert: true); model.answerArmed = true }),
             OverlayState(name: "answer-files", size: OverlayState.box, apply: {
                 idle(); model.outcome = .delivered
+                model.answerArmed = true
                 model.answer = AnswerCard(request: t("Find the file budget 2026", "Cerca il file budget 2026"),
                                           files: ["~/Documents/Budget 2026.xlsx", "~/Documents/Clients/Budget 2026 - draft.docx", "~/Desktop/budget-2026-notes.md"].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) })
             }),

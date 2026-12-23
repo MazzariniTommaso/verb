@@ -230,9 +230,12 @@ extension AppModel {
     /// Return in the card: the answer goes where the request was made, or, with no field, on the clipboard.
     func useAnswer() {
         guard let card = answer, !card.streaming else { return }
-        if let first = card.files.first { AppModel.openFound(first); closeAnswer(); return }
-        guard !card.text.isEmpty else { closeAnswer(); return }
-        guard card.canInsert, let target = answerTarget else { copyAnswer(); return }
+        switch card.onReturn {
+        case .openFile: if let first = card.files.first { AppModel.openFound(first) }; closeAnswer(); return
+        case .close: closeAnswer(); return
+        case .copy, .insert: break
+        }
+        guard card.onReturn == .insert, let target = answerTarget else { copyAnswer(); return }
         // Busy: the card stays, and Return works again once the writing is over.
         guard !busy else { return }
         let paste = pasteForm(card.text, bundleID: target.bundleID, site: SiteReader.site(of: target), settings: settings)

@@ -333,7 +333,10 @@ struct TrailContent: View {
                 OverlayControl(kind: .stop, label: t("Finish. Esc cancels.", "Termina. Esc annulla.")) { model.finish() }
             }
         case .close:
-            OverlayControl(kind: .close, label: t("Close", "Chiudi")) { model.dismissOverlay() }
+            HStack(spacing: 2) {
+                if model.answer != nil, model.answerArmed { OverlayKeycap(label: "esc").accessibilityHidden(true) }
+                OverlayControl(kind: .close, label: t("Close", "Chiudi")) { model.dismissOverlay() }
+            }
         }
     }
 }
@@ -343,6 +346,8 @@ struct OverlayButton: View {
     let title: String
     var primary = false
     var symbol: String?
+    /// The key that presses it now.
+    var key: String?
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
     var body: some View {
@@ -351,6 +356,7 @@ struct OverlayButton: View {
             HStack(spacing: 5) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .bold)) }
                 Text(title).font(Typeface.text(TypeSize.footnote, .semibold))
+                if let key { Text(key).font(Typeface.text(TypeSize.caption, .semibold)).opacity(0.7).accessibilityHidden(true) }
             }
             .foregroundStyle(primary ? Palette.surfaceOverlay : ink.primary)
             .padding(.horizontal, 12).frame(height: 26)
@@ -498,9 +504,15 @@ struct AnswerBoxBody: View {
                 }
                 if !card.streaming, !card.text.isEmpty || !card.files.isEmpty {
                     HStack(spacing: Space.sm) {
-                        if !card.files.isEmpty, card.text.isEmpty { OverlayButton(title: t("Open", "Apri"), primary: true) { model.useAnswer() } }
-                        if !card.text.isEmpty { OverlayButton(title: t("Copy", "Copia"), primary: true) { model.copyAnswer() } }
-                        if card.canInsert, !card.text.isEmpty { OverlayButton(title: t("Insert", "Inserisci")) { model.useAnswer() } }
+                        // The main button is what Return does, and says so while Return is Verb's.
+                        let key = model.answerArmed ? "⏎" : nil
+                        switch card.onReturn {
+                        case .openFile: OverlayButton(title: t("Open", "Apri"), primary: true, key: key) { model.useAnswer() }
+                        case .insert: OverlayButton(title: t("Insert", "Inserisci"), primary: true, key: key) { model.useAnswer() }
+                        case .copy: OverlayButton(title: t("Copy", "Copia"), primary: true, key: key) { model.copyAnswer() }
+                        case .close: EmptyView()
+                        }
+                        if card.onReturn != .copy, !card.text.isEmpty { OverlayButton(title: t("Copy", "Copia")) { model.copyAnswer() } }
                         Spacer(minLength: Space.sm)
                         if let ask = model.settings.keyOptions.ask {
                             HStack(spacing: 5) {

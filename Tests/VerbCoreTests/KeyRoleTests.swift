@@ -137,4 +137,11 @@ final class LastPasteTests: XCTestCase {
         let older = try JSONDecoder().decode(KeyBindings.self, from: Data(#"{"dictation":{"label":"fn","modifiers":16}}"#.utf8))
         XCTAssertEqual(older.undoLast, .controlCommandZ, "Settings written before it get the standard keys")
     }
+
+    func testReturnOnTheAnswerBoxDoesWhatItsMainButtonSays() {
+        XCTAssertEqual(AnswerReturn.of(files: false, text: true, canInsert: true), .insert)
+        XCTAssertEqual(AnswerReturn.of(files: false, text: true, canInsert: false), .copy)
+        XCTAssertEqual(AnswerReturn.of(files: true, text: false, canInsert: false), .openFile)
+        XCTAssertEqual(AnswerReturn.of(files: false, text: false, canInsert: true), .close, "nothing to use: the box only closes")
+    }
 }
