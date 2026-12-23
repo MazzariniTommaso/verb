@@ -1020,11 +1020,12 @@ struct SheetWriting: Equatable {
                 if full?.unanswered == true {
                     // Cancelled once the recording ends.
                     anchorTask = Task {
-                        // Each try can wait half a second on an app that hangs: they grow further apart.
+                        // A try holds the main thread a tenth of a second on an app that hangs, and they grow further apart.
                         var pause: UInt64 = 700_000_000
                         while !Task.isCancelled {
                             try? await Task.sleep(nanoseconds: pause)
-                            guard !Task.isCancelled, !anchorTarget() else { return }
+                            guard !Task.isCancelled, let pid = activeTarget?.pid else { return }
+                            if TextTarget.answers(pid), anchorTarget() { return }
                             pause = min(pause * 2, 5_000_000_000)
                         }
                     }

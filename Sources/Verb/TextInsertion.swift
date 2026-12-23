@@ -58,6 +58,14 @@ import VerbCore
         let answer = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(front.processIdentifier), kAXFocusedUIElementAttribute as CFString, &own)
         return (front.processIdentifier, answer == .success ? element(own) : nil, answer == .cannotComplete)
     }
+    /// Whether the app answers now: asked for a tenth of a second at most, on its own element, so
+    /// that trying one that hangs never holds Verb for long.
+    static func answers(_ pid: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &value) != .cannotComplete
+    }
     static func selectedRange(_ element: AXUIElement) -> CFRange? {
         guard let value = attribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var range = CFRange()
