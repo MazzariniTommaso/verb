@@ -1848,7 +1848,7 @@ struct SheetWriting: Equatable {
         // A dictation being recorded is kept, as it would be after a crash; one being written stops
         // and waits in History too.
         if phase == .recording { keepInterruptedRecording() } else { cancel() }
-        dropRestorable(); stopMeetingForQuit()
+        dropRestorable(); stopMeetingForQuit(); inserter.restoreClipboardForQuit()
         ducker.restore(); downloadTask?.cancel(); harnessTask?.cancel(); harnessTestTask?.cancel(); voiceCheck?.cancel(); recorder.stopListening(); writer.stop()
     }
     /// Quitting while recording: the audio so far is closed and saved, and History offers Retry.

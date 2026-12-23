@@ -282,6 +282,14 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         supply = nil; lastRead = nil; posted = nil; late = nil
         settle(saved)
     }
+    /// Quitting: the clipboard is given back now. A password is cleared instead, as nothing would be
+    /// left to clear it in a minute and a half.
+    func restoreClipboardForQuit() {
+        lateCopy?.cancel()
+        let board = NSPasteboard.general
+        guard previousClipboard.contains(where: { $0[Self.concealed] != nil }), pastedChangeCount == board.changeCount else { restoreClipboard(); return }
+        board.clearContents(); pastedChangeCount = nil; previousClipboard = []; supply = nil; late = nil
+    }
     /// What Verb put back is what you had copied: the next dictation needn't read it again. A
     /// password goes again after a minute and a half, as password managers clear it: putting it
     /// back would otherwise keep it there for good.
@@ -340,7 +348,8 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         known = (board.changeCount, items)
         return items
     }
-    /// Puts back what was saved, marked as transient so clipboard managers don't take it for a new copy.
+    /// Puts back what was saved, marked as transient so clipboard managers don't take it for a new copy,
+    /// and kept on this Mac: it is not a new copy for your other devices.
     private static func write(_ saved: [[NSPasteboard.PasteboardType: Data]], to board: NSPasteboard) {
         let items = saved.map { values -> NSPasteboardItem in
             let item = NSPasteboardItem()
@@ -348,7 +357,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
             if values[transient] == nil { item.setData(Data(), forType: transient) }
             return item
         }
-        board.clearContents(); board.writeObjects(items)
+        board.prepareForNewContents(with: .currentHostOnly); board.writeObjects(items)
     }
     /// The app read the paste. What you had copied comes back a quarter of a second after its
     /// last read, time enough for every kind of text it wants, and half a second after ⌘V at the
@@ -519,13 +528,14 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     }
 
     /// Puts the text on the clipboard for the paste, keeping what was there to put it back.
-    /// Clipboard managers are told it is transient, so it stays out of their history.
+    /// Clipboard managers are told it is transient, so it stays out of their history, and it stays on
+    /// this Mac, out of Universal Clipboard.
     private func stage(_ text: String, html: String? = nil) -> Bool {
         lateCopy?.cancel()
         let board = NSPasteboard.general
         // While the last paste is still on the clipboard, what you had copied stays the one saved before it.
         if pastedChangeCount != board.changeCount { previousClipboard = snapshot(board) }
-        board.clearContents()
+        board.prepareForNewContents(with: .currentHostOnly)
         let item = NSPasteboardItem()
         var document: String?, rtf: Data?
         if let html {
