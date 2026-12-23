@@ -139,8 +139,6 @@ extension AppModel {
     /// A question or a text to write, for the writing model. A text to write goes where the
     /// cursor is, as a dictation does; an answer appears in the card as it comes.
     private func answerWithModel(_ request: String, record: inout DictationRecord, target: TextTarget?, selected: String?, settings snapshot: Settings, library words: Library, started: Date) async throws {
-        // Kept as a request that failed, with its words and recording, as when the model itself fails.
-        if let problem = writerProblem(snapshot) { throw NoWriter(problem: problem) }
         let site = sessionSite
         // What is selected is the subject of the request, read as the edit keys read it, by copying it where an app hides it.
         // It goes to any writer: choosing the keys with text selected is the choice to send it. It stays out of History.
@@ -148,6 +146,9 @@ extension AppModel {
         record.noteSelection(selection)
         let selectionWords = selection.split(whereSeparator: \.isWhitespace).count
         if selectionWords > 0 { RunLog.mark(record.id, "selection read", "\(selectionWords) words") }
+        // Kept as a request that failed, with its words and recording, as when the model itself fails. Checked
+        // once the selection is noted: without it, Retry would ask about nothing.
+        if let problem = writerProblem(snapshot) { throw NoWriter(problem: problem) }
         // The answer never replaces a selection: it stays in the box, to copy, and so it does where
         // there may be one, as when an editor copies a line that may be only the cursor's.
         let field = (target.map { $0.verdict != .none && !$0.secure } ?? false) && found.isSurelyEmpty
