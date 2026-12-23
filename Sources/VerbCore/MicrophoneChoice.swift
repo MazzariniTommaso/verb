@@ -53,6 +53,8 @@ public enum MicrophoneChoice {
     /// One already sending, `heard`, gets a second and a half; one still opening gets four, as an
     /// iPhone or Bluetooth headphones can take that long.
     public static func soundDeadline(heard: Bool) -> Double { heard ? 1.5 : 4 }
+    /// Keys let go with not one sample received, after long enough that one was due.
+    public static func sentNothing(received: Int, held: Double) -> Bool { received == 0 && held >= soundDeadline(heard: true) }
     /// The chosen microphone when it is there. Otherwise the first kind present in `order`, never Bluetooth while another exists;
     /// within a kind, the one macOS uses if it is of that kind. With the lid closed the Mac's
     /// own hears nothing and is passed over. Devices nobody speaks into are taken only when

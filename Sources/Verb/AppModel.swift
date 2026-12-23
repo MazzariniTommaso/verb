@@ -475,6 +475,7 @@ struct SheetWriting: Equatable {
     private var recordingProblem: String?
     /// Set when the microphone delivered nothing at all: what to say instead of “no speech”.
     private var silentMicrophone: String?
+    private var noSoundSentence: String { (recorder.inputName.isEmpty ? "The microphone" : recorder.inputName) + " sent no sound. Choose another microphone in Settings." }
     /// Set while the last moment of speech is still arriving after the keys came up.
     private var finishing = false
     private var observers: [NSObjectProtocol] = []
@@ -605,7 +606,7 @@ struct SheetWriting: Equatable {
         // Open but silent, as a device another app holds or a driver that hangs: end now and say which.
         recorder.onNoSound = { [weak self] in
             guard let self, self.phase == .recording else { return }
-            self.silentMicrophone = (self.recorder.inputName.isEmpty ? "The microphone" : self.recorder.inputName) + " sent no sound. Choose another microphone in Settings."
+            self.silentMicrophone = self.noSoundSentence
             self.finish(tail: false)
         }
         // The microphone opens as the dictation keys go down, so the first word is heard.
@@ -1081,6 +1082,7 @@ struct SheetWriting: Equatable {
         finishing = false
         guard phase == .recording, var record = activeRecord, operation == id else { return }
         do {
+            if silentMicrophone == nil, recorder.sentNothing { silentMicrophone = noSoundSentence }
             let result = recorder.stop(); record.duration = result.duration; record.voiced = result.voiced; record.handsFree = handsFree ? true : nil
             recordingProblem = result.problem
             // What the meeting hears from here on is the meeting's again, however long the answer takes.

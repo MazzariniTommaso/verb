@@ -288,6 +288,8 @@ private final class AudioSink: @unchecked Sendable {
 /// listening between them in memory only, so "Ehi Verb" can start one without losing the
 /// words that follow it.
 @MainActor final class Recorder {
+    /// When the dictation being recorded started.
+    private var started = Date()
     private var input: MicrophoneInput?
     private var sink: AudioSink?
     /// What is open: the chosen microphone, or the system's, or a stand-in, with its identifier.
@@ -347,7 +349,7 @@ private final class AudioSink: @unchecked Sendable {
         try open(deviceID)
         guard let sink else { throw VerbError("No microphone is available.") }
         try sink.beginRecording(url: url, from: position)
-        recording = true; prepared = false; restarts.reset()
+        recording = true; started = asked; prepared = false; restarts.reset()
         checkForSound(sink)
         // Opened now rather than already open: how long it takes to send its first sound.
         if !wasOpen {
@@ -361,6 +363,8 @@ private final class AudioSink: @unchecked Sendable {
             }
         }
     }
+    /// Whether the dictation's microphone has sent nothing at all, for longer than it should take.
+    var sentNothing: Bool { recording && MicrophoneChoice.sentNothing(received: sink?.received ?? 0, held: Date().timeIntervalSince(started)) }
     func stop() -> (duration: Double, voiced: Double, peak: Float, problem: String?) {
         defer { recording = false; soundCheck?.cancel(); soundCheck = nil; if !listening { close() } }
         return sink?.endRecording() ?? (0, 0, 0, nil)

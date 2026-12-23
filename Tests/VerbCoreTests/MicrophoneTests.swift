@@ -88,5 +88,9 @@ final class MicrophoneTests: XCTestCase {
         // Already sending: a second and a half of nothing means it stopped. Still opening, as an iPhone or Bluetooth headphones can be: four.
         XCTAssertEqual(MicrophoneChoice.soundDeadline(heard: true), 1.5)
         XCTAssertEqual(MicrophoneChoice.soundDeadline(heard: false), 4)
+        // Keys let go before those four seconds: a microphone that never sent anything is still the reason, not silence.
+        XCTAssertTrue(MicrophoneChoice.sentNothing(received: 0, held: 2))
+        XCTAssertFalse(MicrophoneChoice.sentNothing(received: 0, held: 1), "a short press may only have been too quick for it")
+        XCTAssertFalse(MicrophoneChoice.sentNothing(received: 512, held: 2))
     }
 }
