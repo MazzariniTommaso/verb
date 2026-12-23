@@ -68,7 +68,7 @@ osascript -e 'tell application id "app.verb.dictation" to quit'   # before rebui
   - never lose words;
   - the clipboard is always restored;
   - secrets in the Keychain;
-  - nothing read from other apps is stored;
+  - nothing read from other apps is stored, except the text a voice edit or a transform changed, which History keeps;
   - `CleanupGuard` on every clean-up;
   - sandboxed CLIs, with web search as the only tool and only for a ⌥⌘ answer with Claude Code.
 - **Put logic in `VerbCore` with tests**, and keep views thin.
