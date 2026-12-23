@@ -84,7 +84,11 @@ extension AppModel {
         case .stillWriting: return t("Still writing the last one · speak again in a moment", "Scrivo ancora la precedente · riprova tra un attimo")
         case .cancelled: return t("Dictation cancelled", "Dettatura annullata")
         // With nothing to retry, what failed: the status says it.
-        case .failed(let retry): return retry ? t("Didn’t work · recording saved", "Non riuscita · registrazione salvata") : t.message(status)
+        case .failed(let retry):
+            guard retry else { return t.message(status) }
+            // With history off the recording is only held, and quitting removes it.
+            if let failedID, unkept.contains(failedID) { return t("Didn’t work · retry until you quit", "Non riuscita · riprova finché non chiudi") }
+            return t("Didn’t work · recording saved", "Non riuscita · registrazione salvata")
         case .blocked(let reason): return blockedSentence(reason, t)
         case .wordOffer:
             guard let entry = pendingSuggestion else { return "" }

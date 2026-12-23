@@ -283,6 +283,10 @@ import VerbEngine
             OverlayState(name: "message-cancelled", size: OverlayState.message, apply: { idle(); model.outcome = .cancelled; model.restorable = CancelledDictation(record: DictationRecord(duration: 4), target: nil, settings: model.settings, library: model.library) }),
             OverlayState(name: "message-no-field", size: OverlayState.message, apply: { idle(); model.outcome = .copyOnly; model.status = TextInserter.keptNoField }),
             OverlayState(name: "message-failed", size: OverlayState.message, apply: { idle(); model.outcome = .failed; model.status = "Couldn't finish dictation"; model.keptRecording = true; model.failedID = UUID() }),
+            OverlayState(name: "message-failed-history-off", size: OverlayState.message, apply: {
+                idle(); let held = DictationRecord(duration: 4); model.unkept.hold(held, at: Date())
+                model.outcome = .failed; model.status = "Couldn't finish dictation"; model.keptRecording = true; model.failedID = held.id
+            }),
             OverlayState(name: "message-failed-no-retry", size: OverlayState.message, apply: { idle(); model.outcome = .failed; model.status = "Couldn't apply the edit"; model.keptRecording = false; model.failedID = nil }),
             OverlayState(name: "message-no-writer", size: OverlayState.message, apply: { idle(); model.outcome = .noWriter(.notDownloaded, wordsKept: true); model.status = WriterProblem.notDownloaded.sentence }),
             OverlayState(name: "message-blocked", size: OverlayState.message, apply: { idle(); model.blockedPressed = .accessibility }),
@@ -312,7 +316,7 @@ import VerbEngine
     static func calm(_ model: AppModel) {
         model.phase = .idle; model.outcome = .none; model.status = "Ready when you are"
         model.liveText = ""; model.liveTentative = ""; model.silenceLeft = nil; model.previewMode = nil
-        model.restorable = nil; model.keptRecording = false; model.failedID = nil; model.blockedPressed = nil
+        model.restorable = nil; model.keptRecording = false; model.failedID = nil; model.blockedPressed = nil; model.unkept = UnkeptFailures()
         model.answer = nil; model.answerArmed = false; model.conversation = []
         model.pendingSuggestion = nil; model.behindPreview = false; model.meeting = .idle; model.messageSaid = false
     }
