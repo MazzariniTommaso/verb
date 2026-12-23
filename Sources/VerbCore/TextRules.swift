@@ -326,7 +326,9 @@ public enum EndpointPolicy {
         guard let host = URL(string: value)?.host?.lowercased() else { return false }
         return ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host)
     }
+    /// A model name that an Ollama, Verb's or another on this Mac, runs somewhere else.
+    public static func isCloudModel(_ model: String) -> Bool { model.lowercased().contains("cloud") || model.contains("://") }
     public static func localModel(_ model: String) throws {
-        guard !model.isEmpty, !model.lowercased().contains("cloud"), !model.contains("://") else { throw VerbError("Choose a downloaded local model. Cloud models are not allowed in local mode.") }
+        guard !model.isEmpty, !isCloudModel(model) else { throw VerbError("Choose a downloaded local model. Cloud models are not allowed in local mode.") }
     }
 }

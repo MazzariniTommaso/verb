@@ -45,7 +45,20 @@ struct MeetingSettings: View {
                 .padding(.vertical, Space.sm)
                 Hairline()
             }
-            Text(t("Let the others know you are recording.", "Avvisa gli altri che stai registrando.")).font(Typeface.text(TypeSize.footnote)).foregroundStyle(Palette.textSecondary).padding(.vertical, Space.sm)
+            Text(model.settings.meetingDisclosure(t)).font(Typeface.text(TypeSize.footnote)).foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true).padding(.vertical, Space.sm)
+        }
+    }
+}
+
+extension Settings {
+    /// What whoever records is told: to say so, and where the transcript goes.
+    func meetingDisclosure(_ t: Lang) -> String {
+        let others = t("Let the others know you are recording.", "Avvisa gli altri che stai registrando.") + " "
+        switch summaryRoute {
+        case .onThisMac: return others + t("The notes are written on this Mac.", "Le note sono scritte su questo Mac.")
+        case .sentTo(let writer): return others + t("The summary is written by \(writer): the transcript is sent to it.", "Il riassunto lo scrive \(writer): la trascrizione gli viene inviata.")
+        case .none: return others + t("The transcript is written on this Mac, with no summary.", "La trascrizione è scritta su questo Mac, senza riassunto.")
         }
     }
 }

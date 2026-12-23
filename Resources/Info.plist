@@ -35,7 +35,7 @@
 		<true/>
 	</dict>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Verb records what your Mac plays, the others in a call, only while you record a meeting. The recording stays on your Mac, where the meeting notes are written.</string>
+	<string>Verb records what your Mac plays, the others in a call, only while you record a meeting. The recording stays on your Mac and is written down there. If your writing model is elsewhere, the transcript is sent to it for the summary.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>

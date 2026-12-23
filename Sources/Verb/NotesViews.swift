@@ -98,7 +98,8 @@ struct MeetingBar: View {
                         Text(t("Recording the meeting · ", "Registro la riunione · ") + durationLabel(timeline.date.timeIntervalSince(started)))
                             .font(Typeface.text(TypeSize.body, .medium)).monospacedDigit().foregroundStyle(Palette.textPrimary)
                     }
-                    Text(t("Let the others know you are recording.", "Avvisa gli altri che stai registrando.")).font(Typeface.text(TypeSize.caption)).foregroundStyle(Palette.textSecondary)
+                    Text(model.settings.meetingDisclosure(t)).font(Typeface.text(TypeSize.caption)).foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Button { model.stopMeeting() } label: { Label(t("Stop and write the notes", "Termina e scrivi le note"), systemImage: "stop.fill") }

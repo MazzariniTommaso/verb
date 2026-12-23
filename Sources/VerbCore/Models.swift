@@ -408,6 +408,10 @@ public struct DictationStats: Codable, Equatable, Sendable {
         apps.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(count).map { ($0.key, $0.value) }
     }
 }
+/// Where a meeting's summary is written: on this Mac, by a writer elsewhere that gets the
+/// transcript, or nowhere because no writer can be used.
+public enum SummaryRoute: Equatable, Sendable { case onThisMac, sentTo(String), none }
+
 public struct Settings: Codable, Equatable, Sendable {
     public var version = 1
     public var speechProvider: SpeechProvider = .onDevice
@@ -433,7 +437,18 @@ public struct Settings: Codable, Equatable, Sendable {
     }
     /// Whether the writing model runs on this Mac: Verb's own Ollama, or a server on this Mac.
     /// Only then do the names read from the field go to it.
-    public var writingStaysOnMac: Bool { cleanupProvider == .local || (cleanupProvider == .endpoint && EndpointPolicy.isOnThisMac(cleanupEndpoint)) }
+    public var writingStaysOnMac: Bool {
+        cleanupProvider == .local || (cleanupProvider == .endpoint && EndpointPolicy.isOnThisMac(cleanupEndpoint) && !EndpointPolicy.isCloudModel(hostedCleanupModel))
+    }
+    /// Where a meeting's transcript goes to be summed up.
+    public var summaryRoute: SummaryRoute {
+        if writingStaysOnMac { return .onThisMac }
+        guard cleanupProvider != .off, allowRemoteProcessing else { return .none }
+        if cleanupProvider == .harness { return .sentTo(harnessOptions.provider.title) }
+        // A server on this Mac passes the text on: its model says more than its address.
+        if EndpointPolicy.isOnThisMac(cleanupEndpoint) { return .sentTo(hostedCleanupModel) }
+        return .sentTo(URL(string: cleanupEndpoint)?.host ?? hostedCleanupModel)
+    }
     public var allowRemoteProcessing = false
     /// These settings as work captured with them may still send: remote processing turned off in
     /// `live` since then applies to it, and turned on since then gives it nothing.

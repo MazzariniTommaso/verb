@@ -151,6 +151,33 @@ final class FieldTests: XCTestCase {
         XCTAssertFalse(settings.writingStaysOnMac)
         settings.cleanupProvider = .harness
         XCTAssertFalse(settings.writingStaysOnMac, "a subscription CLI sends to its service")
+        settings.cleanupProvider = .endpoint; settings.cleanupEndpoint = "http://localhost:11434/v1/chat/completions"
+        for cloud in ["gpt-oss:120b-cloud", "Qwen3-Coder:Cloud"] {
+            settings.hostedCleanupModel = cloud
+            XCTAssertFalse(settings.writingStaysOnMac, "a server on this Mac runs \(cloud) somewhere else")
+        }
+        settings.hostedCleanupModel = "llama3.2:3b"
+        XCTAssertTrue(settings.writingStaysOnMac)
+    }
+
+    func testAMeetingSaysWhereItsTranscriptGoes() {
+        var settings = Settings()
+        settings.cleanupProvider = .local
+        XCTAssertEqual(settings.summaryRoute, .onThisMac)
+        settings.cleanupProvider = .off
+        XCTAssertEqual(settings.summaryRoute, .none)
+        settings.cleanupProvider = .harness
+        XCTAssertEqual(settings.summaryRoute, .none, "nothing is sent until remote processing is allowed")
+        settings.allowRemoteProcessing = true
+        XCTAssertEqual(settings.summaryRoute, .sentTo(settings.harnessOptions.provider.title))
+        settings.cleanupProvider = .endpoint; settings.cleanupEndpoint = "https://api.groq.com/openai/v1/chat/completions"; settings.hostedCleanupModel = "llama-3.3-70b"
+        XCTAssertEqual(settings.summaryRoute, .sentTo("api.groq.com"))
+        settings.cleanupEndpoint = "http://127.0.0.1:11434/v1/chat/completions"
+        XCTAssertEqual(settings.summaryRoute, .onThisMac)
+        settings.hostedCleanupModel = "gpt-oss:120b-cloud"
+        XCTAssertEqual(settings.summaryRoute, .sentTo("gpt-oss:120b-cloud"), "“127.0.0.1” would not say who reads it")
+        settings.allowRemoteProcessing = false
+        XCTAssertEqual(settings.summaryRoute, .none)
     }
 
     func testMarkdownSnippetsBecomeHTMLAndPlainText() {
