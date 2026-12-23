@@ -4,6 +4,15 @@ import XCTest
 /// Text that fits the field it goes into, words learned from corrections, names read from the
 /// field, formatted snippets, and the richer totals.
 final class FieldTests: XCTestCase {
+    func testAFieldNeverReadIsNotPastedInto() {
+        XCTAssertEqual(FieldIdentity.atPaste(unanswered: false, justAsked: false), .compare)
+        XCTAssertEqual(FieldIdentity.atPaste(unanswered: true, justAsked: false), .keep, "a field read at paste time would be compared with itself")
+        XCTAssertEqual(FieldIdentity.atPaste(unanswered: true, justAsked: true), .readAgain)
+        XCTAssertTrue(FieldIdentity.anchors(samePid: true, unanswered: false))
+        XCTAssertFalse(FieldIdentity.anchors(samePid: false, unanswered: false), "another app by now")
+        XCTAssertFalse(FieldIdentity.anchors(samePid: true, unanswered: true))
+    }
+
     func testTheClipboardIsWatchedOnlyWhileNothingElseTouchedIt() {
         XCTAssertTrue(LateCopy.isWatched(changed: false, holdsPassword: false))
         XCTAssertFalse(LateCopy.isWatched(changed: true, holdsPassword: false), "the app copied in time, a whole line included: a later change isn't it")

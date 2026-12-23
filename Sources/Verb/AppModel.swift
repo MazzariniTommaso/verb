@@ -440,6 +440,7 @@ struct SheetWriting: Equatable {
     private var operation: UUID?
     private var activeRecord: DictationRecord?
     private var activeTarget: TextTarget?
+    private var anchorTask: Task<Void, Never>?
     /// Dictations pasted so far, and how many there were when `activeTarget` was read.
     private var pastes = 0, pastesAtTarget = 0
     private var sessionSettings: Settings?
@@ -975,6 +976,20 @@ struct SheetWriting: Equatable {
                 // project of an editor or a terminal.
                 let full = target?.detailed()
                 activeTarget = full
+                // An app too slow to answer at key down is asked again while you speak: what it says then
+                // is what the paste is checked against.
+                if full?.unanswered == true {
+                    // Cancelled once the recording ends.
+                    anchorTask = Task {
+                        // Each try can wait half a second on an app that hangs: they grow further apart.
+                        var pause: UInt64 = 700_000_000
+                        while !Task.isCancelled {
+                            try? await Task.sleep(nanoseconds: pause)
+                            guard !Task.isCancelled, !anchorTarget() else { return }
+                            pause = min(pause * 2, 5_000_000_000)
+                        }
+                    }
+                }
                 sessionSite = mode == .command ? nil : SiteReader.site(of: full)
                 StartLog.mark("site read")
                 if mode == .dictation && settings.namesFromField, let full, let nearby = FieldContext.nearbyText(full) {
@@ -1045,12 +1060,20 @@ struct SheetWriting: Equatable {
             // the speech engine, so a whisper or a quick “Sì” is written down.
             if result.duration < 0.25 || result.peak < 0.001 { RunLog.dropped(record.id, "too short or too quiet"); try discard(record); status = "No speech detected"; outcome = .empty; resetRecording(); return }
             activeRecord = record
+            anchorTask?.cancel(); anchorTarget()
             let pending = PendingRun(record: record, target: activeTarget, selectedText: activeTarget?.selection, session: captureSession(for: record), pastesAtTarget: pastesAtTarget)
             submit(pending)
             // A dictation leaves what it needs with the run, so the next one can be said at once;
             // a voice edit or a request keeps its session until its answer is in.
             if record.mode == .dictation { resetRecording() } else { endRecordingPhase() }
         } catch { captureFailed(error) }
+    }
+    /// Reads the target again if the app didn't answer for it; true once there is nothing left to ask.
+    @discardableResult private func anchorTarget() -> Bool {
+        guard let old = activeTarget, old.unanswered else { return true }
+        guard let now = TextTarget.capture(includeSelection: activeMode != .dictation), FieldIdentity.anchors(samePid: now.pid == old.pid, unanswered: now.unanswered) else { return false }
+        activeTarget = now
+        return true
     }
     private func captureFailed(_ error: Error) {
         if let id = activeRecord?.id { RunLog.failed(id, phase: "ending the recording", error: error) }
@@ -1534,6 +1557,7 @@ struct SheetWriting: Equatable {
     func resetRecording() {
         finishing = false; holdPaste = nil; recordingProblem = nil; silentMicrophone = nil
         stopLivePreview(); liveTask?.cancel(); liveTask = nil; liveText = ""; liveTentative = ""
+        anchorTask?.cancel(); anchorTask = nil
         timer?.invalidate(); timer = nil; recordingTask = nil; operation = nil; activeRecord = nil; activeTarget = nil; sessionSettings = nil; sessionLibrary = nil; meter.reset(); handsFree = false
         // What was read from the field belongs to this dictation only.
         sessionTerms = []; sessionCode = nil; pressedWhileBusy = false
@@ -1602,7 +1626,7 @@ struct SheetWriting: Equatable {
         setPhase(.inserting)
         activeTask = Task {
             defer { reset() }
-            do { status = try await inserter.insert(text, target: target, late: { self.pasteTakenLate(nil, app: target?.appName ?? "") }); outcome = Outcome.of(delivery: status); notePaste(text, delivery: status, target: target) }
+            do { status = try await inserter.insert(text, target: target, asked: true, late: { self.pasteTakenLate(nil, app: target?.appName ?? "") }); outcome = Outcome.of(delivery: status); notePaste(text, delivery: status, target: target) }
             catch { if !Task.isCancelled { notify(error.localizedDescription); status = "Couldn't paste"; outcome = .failed } }
         }
     }

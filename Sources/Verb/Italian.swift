@@ -45,6 +45,7 @@ enum Italian {
         (#"^Recording your microphone only, so the others won’t be in the notes\. To include a call, allow Verb in System Settings → Privacy & Security → Screen & System Audio Recording\. (.+)$"#,
          "Registro solo il tuo microfono, quindi gli altri non saranno nelle note. Per includere una chiamata, consenti Verb in Impostazioni di Sistema → Privacy e sicurezza → Registrazione schermo e audio di sistema. $1"),
         (#"^(.+) didn’t take the paste · kept as your last dictation$"#, "$1 non ha preso il testo · tenuta da parte"),
+        (#"^(.+) didn’t answer · kept as your last dictation$"#, "$1 non ha risposto · tenuta da parte"),
         (#"^Using (.+): the chosen microphone isn’t available\.$"#, "Uso $1: il microfono scelto non è disponibile."),
         (#"^The disk couldn’t keep up: about (\d+) s of this recording are missing\.$"#, "Il disco non ha tenuto il passo: mancano circa $1 s di questa registrazione."),
         (#"^AI cleanup unavailable\. Kept your original transcript\. (.*)$"#, "Rifinitura AI non disponibile: resta la trascrizione originale. $1"),

@@ -29,6 +29,21 @@ public enum FieldIdentity {
 }
 
 extension FieldIdentity {
+    /// What the paste does with a target read from an app that didn't answer in time.
+    public enum AtPaste: Equatable, Sendable {
+        /// The field was read: it is compared with the one in front.
+        case compare
+        /// The paste key was just pressed: the field in front now is the one meant.
+        case readAgain
+        /// There is nothing to compare with, so the text stays as the last dictation.
+        case keep
+    }
+    public static func atPaste(unanswered: Bool, justAsked: Bool) -> AtPaste { !unanswered ? .compare : justAsked ? .readAgain : .keep }
+    /// Whether a later reading, made while you still speak, takes the place of one the app didn't answer.
+    public static func anchors(samePid: Bool, unanswered: Bool) -> Bool { samePid && !unanswered }
+}
+
+extension FieldIdentity {
     /// Whether a dictation that waited for another to be pasted takes the field as it is now.
     /// Its target was read as the keys went down, and the paste before it moved the cursor: if the
     /// same field of the same app, in the same window, is still in front, the cursor is where

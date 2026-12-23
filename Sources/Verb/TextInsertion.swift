@@ -16,7 +16,7 @@ import VerbCore
     /// same field showing another conversation or file.
     var title: String? = nil
     var before: String? = nil
-    /// The app was too slow to say what has focus: it is asked again when the text is ready.
+    /// The app was too slow to say what has focus: it is asked again while you speak.
     var unanswered = false
     /// Accessibility says the element, or one it sits in, can be edited.
     var editable = false
@@ -387,18 +387,28 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     static let keptMoved = "Destination changed · kept as your last dictation"
     static let retried = "Retried · the new text is in History"
     static func notTaken(_ app: String) -> String { "\(app) didn’t take the paste · kept as your last dictation" }
+    static func notAnswered(_ app: String) -> String { "\(app) didn’t answer · kept as your last dictation" }
 
     /// `html` carries a formatted snippet's formatting; apps that don't read it get `text`.
     /// `copied` is the selection read by copying it, for an app that hides it from Accessibility.
-    /// `late` is called if the app takes the paste after Verb said it hadn't.
-    func insert(_ text: String, html: String? = nil, target: TextTarget?, requireSelection: Bool = false, copied: String? = nil, recording: () -> Bool = { false }, late: (() -> Void)? = nil) async throws -> String {
+    /// `late` is called if the app takes the paste after Verb said it hadn't. `asked` is the paste key,
+    /// just pressed.
+    func insert(_ text: String, html: String? = nil, target: TextTarget?, requireSelection: Bool = false, copied: String? = nil, asked: Bool = false, recording: () -> Bool = { false }, late: (() -> Void)? = nil) async throws -> String {
         guard var target else { return Self.keptNoField }
         guard !target.secure else { return "Sensitive field · ready to copy" }
         guard AXIsProcessTrusted() else { return "Accessibility is off · kept as your last dictation" }
-        // An app that was too slow to say what had focus is asked again, if it is still the one in front.
-        if target.unanswered, !requireSelection, let again = TextTarget.capture(), again.pid == target.pid, !again.unanswered {
-            target = again
-            guard !target.secure else { return "Sensitive field · ready to copy" }
+        // A field never read, in an app too slow to say what had focus, gives nothing to compare with. An
+        // edit has its selection, checked below.
+        if !requireSelection {
+            switch FieldIdentity.atPaste(unanswered: target.unanswered, justAsked: asked) {
+            case .compare: break
+            case .keep: return Self.notAnswered(target.appName)
+            case .readAgain:
+                if let again = TextTarget.capture(), FieldIdentity.anchors(samePid: again.pid == target.pid, unanswered: again.unanswered) {
+                    target = again
+                    guard !target.secure else { return "Sensitive field · ready to copy" }
+                }
+            }
         }
         // With nothing to type into, such as the desktop, the text waits as the last dictation.
         guard target.verdict != .none else { return Self.keptNoField }
