@@ -77,6 +77,10 @@ public enum WritingStyle: String, Codable, CaseIterable, Identifiable, Sendable 
 public enum InterfaceLanguage: String, Codable, CaseIterable, Identifiable, Sendable {
     case english = "en", italian = "it"
     public var id: String { rawValue }
+    /// The language Verb starts in before one is chosen: the first of the Mac's that it speaks.
+    public static func first(preferred: [String]) -> InterfaceLanguage {
+        preferred.lazy.compactMap { InterfaceLanguage(rawValue: String($0.prefix(2)).lowercased()) }.first ?? .english
+    }
 }
 public enum Appearance: String, Codable, CaseIterable, Identifiable, Sendable {
     case automatic, light, dark

@@ -10,6 +10,14 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(DataPaths.defaultRoot(in: support).lastPathComponent, "Verb")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: support.path), [])
     }
+    func testTheFirstLanguageIsTheMacsOfTheTwoVerbSpeaks() {
+        XCTAssertEqual(InterfaceLanguage.first(preferred: ["it-IT", "en-US"]), .italian)
+        XCTAssertEqual(InterfaceLanguage.first(preferred: ["en-GB", "it-IT"]), .english)
+        XCTAssertEqual(InterfaceLanguage.first(preferred: ["fr-FR", "it", "en"]), .italian)
+        XCTAssertEqual(InterfaceLanguage.first(preferred: ["de-DE"]), .english)
+        XCTAssertEqual(InterfaceLanguage.first(preferred: []), .english)
+    }
+
     func testSettingsWithoutInterfaceKeepEverythingAndGainItsDefaults() throws {
         var saved = Settings(); saved.style = .formal
         let decoded = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(saved))

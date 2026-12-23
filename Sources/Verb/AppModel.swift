@@ -548,7 +548,14 @@ struct SheetWriting: Equatable {
     init(dataDirectory: URL? = nil, services: Bool = true) throws {
         self.services = services
         paths = try DataPaths(root: dataDirectory)
-        let loaded = try JSONStore.load(Settings.self, from: paths.settings, fallback: Settings())
+        var loaded = try JSONStore.load(Settings.self, from: paths.settings, fallback: Settings())
+        // The first time, the language is the Mac's: read from its own list, not from the one
+        // `alignAppLanguage` writes for Verb. It is saved at once, so it stays a choice.
+        if services, !FileManager.default.fileExists(atPath: paths.settings.path) {
+            let mac = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"] as? [String]
+            loaded.interfaceOptions.language = .first(preferred: mac ?? Locale.preferredLanguages)
+            try? JSONStore.save(loaded, to: paths.settings)
+        }
         settings = loaded
         // Verb's own transforms follow the interface's language; edited ones stay as they are.
         let italian = loaded.interfaceOptions.language == .italian
