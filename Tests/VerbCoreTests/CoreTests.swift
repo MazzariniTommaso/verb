@@ -1,4 +1,5 @@
 import XCTest
+import CSQLite
 @testable import VerbCore
 
 final class CoreTests: XCTestCase {
@@ -100,6 +101,21 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: paths.audio.appendingPathComponent(saved).path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.audio.appendingPathComponent(orphan).path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: paths.audio.appendingPathComponent("readme.txt").path))
+    }
+    func testAnEntryThatCannotBeReadKeepsItsRecording() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = try DataPaths(root: root), store = try HistoryStore(paths: paths)
+        let kept = UUID().uuidString + ".wav"
+        try Data([1]).write(to: paths.audio.appendingPathComponent(kept))
+        // A row this build can't decode, as a status it doesn't know: nothing says which recordings are its own.
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(paths.root.appendingPathComponent("history.sqlite").path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        XCTAssertEqual(sqlite3_exec(db, "INSERT INTO records(id,created,payload) VALUES('x',0,'{\"audioName\":\"\(kept)\",\"status\":\"later\"}')", nil, nil, nil), SQLITE_OK)
+        XCTAssertTrue(try store.all().isEmpty)
+        try store.removeOrphanedAudio()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: paths.audio.appendingPathComponent(kept).path))
     }
     func testSettingsRoundTripAndCorruptionIsNotOverwritten() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

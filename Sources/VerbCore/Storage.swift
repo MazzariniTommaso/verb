@@ -127,20 +127,22 @@ public final class HistoryStore {
         _ = data.withUnsafeBytes { sqlite3_bind_blob(statement, 3, $0.baseAddress, Int32(data.count), transient) }
         guard sqlite3_step(statement) == SQLITE_DONE else { throw VerbError("History write failed. Check available disk space.") }
     }
-    public func all() throws -> [DictationRecord] {
+    public func all() throws -> [DictationRecord] { try rows().records }
+    /// The entries Verb can read, newest first, and how many it can't.
+    private func rows() throws -> (records: [DictationRecord], unreadable: Int) {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, "SELECT payload FROM records ORDER BY created DESC", -1, &statement, nil) == SQLITE_OK else { throw VerbError("Could not read history.") }
         defer { sqlite3_finalize(statement) }
-        var records: [DictationRecord] = []
+        var records: [DictationRecord] = [], unreadable = 0
         while true {
             let result = sqlite3_step(statement)
             if result == SQLITE_DONE { break }
             guard result == SQLITE_ROW else { throw VerbError("History is unreadable. Your database has been preserved.") }
             // An entry Verb can't read is left in the database and skipped, so the rest still opens.
-            guard let blob = sqlite3_column_blob(statement, 0), let record = try? JSONDecoder().decode(DictationRecord.self, from: Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 0)))) else { continue }
+            guard let blob = sqlite3_column_blob(statement, 0), let record = try? JSONDecoder().decode(DictationRecord.self, from: Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 0)))) else { unreadable += 1; continue }
             records.append(record)
         }
-        return records
+        return (records, unreadable)
     }
     public func delete(_ record: DictationRecord) throws {
         // UUID is generated/decoded as a UUID, never free-form SQL input.
@@ -194,8 +196,11 @@ public final class HistoryStore {
         }
         return count
     }
+    /// Recordings no entry names, left by a crash. None goes while an entry can't be read: it may name one.
     public func removeOrphanedAudio() throws {
-        let referenced = Set(try all().compactMap(\.audioName))
+        let entries = try rows()
+        guard entries.unreadable == 0 else { return }
+        let referenced = Set(entries.records.compactMap(\.audioName))
         for url in try FileManager.default.contentsOfDirectory(at: paths.audio, includingPropertiesForKeys: nil) {
             guard UUID(uuidString: url.deletingPathExtension().lastPathComponent) != nil, !referenced.contains(url.lastPathComponent) else { continue }
             try FileManager.default.removeItem(at: url)
