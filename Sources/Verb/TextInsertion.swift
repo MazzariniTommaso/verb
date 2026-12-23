@@ -390,8 +390,22 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     static let keptInHistory = "Not pasted · kept in History"
     static let keptMoved = "Destination changed · kept as your last dictation"
     static let retried = "Retried · the new text is in History"
+    static let keysHeld = "Keys still held · kept as your last dictation"
     static func notTaken(_ app: String) -> String { "\(app) didn’t take the paste · kept as your last dictation" }
     static func notAnswered(_ app: String) -> String { "\(app) didn’t answer · kept as your last dictation" }
+
+    /// Waits until no modifier key is held; false when they stay down with nothing being recorded.
+    func keysReleased(recording: () -> Bool) async throws -> Bool {
+        var wait = PasteWait(), last = Date()
+        while Self.modifierKeysDown {
+            try Task.checkCancellation()
+            let now = Date()
+            if wait.step(keysDown: true, recording: recording(), elapsed: now.timeIntervalSince(last)) == .giveUp { return false }
+            last = now
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return true
+    }
 
     /// `html` carries a formatted snippet's formatting; apps that don't read it get `text`.
     /// `copied` is the selection read by copying it, for an app that hides it from Accessibility.
@@ -423,14 +437,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         // Otherwise a physical Control/Option/Fn modifier can alter Command-V. Someone holding the
         // keys to dictate again gets the paste as soon as they let go, however long that takes: only
         // keys that stay down with nothing being recorded end the wait (PasteWait).
-        var wait = PasteWait(), last = Date()
-        while Self.modifierKeysDown {
-            try Task.checkCancellation()
-            let now = Date()
-            if wait.step(keysDown: true, recording: recording(), elapsed: now.timeIntervalSince(last)) == .giveUp { return "Keys still held · kept as your last dictation" }
-            last = now
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        guard try await keysReleased(recording: recording) else { return Self.keysHeld }
         try Task.checkCancellation()
         guard target.stillMatches(requireSelection: requireSelection) else { return Self.keptMoved }
         // Accessibility can't tell whether a hidden selection moved: it is copied again, and the text

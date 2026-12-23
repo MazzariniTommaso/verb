@@ -55,6 +55,22 @@ public enum LastPaste {
         }
     }
 
+    /// Whether an edit of the last dictation may select it now: it is still right where it went, and
+    /// no key is held, so what you type meanwhile can't replace it.
+    public static func maySelect(_ verdict: Verdict, keysHeld: Bool) -> Bool { verdict == .ready && !keysHeld }
+
+    /// Whether the cursor goes back once an edit that selected the dictation ends: always, unless the
+    /// new text was sent to the app, which pastes it over that selection, late perhaps.
+    public static func putsCursorBack(selected: Bool, pasteSent: Bool) -> Bool { selected && !pasteSent }
+
+    /// Whether the field holds again what the paste replaced. `overBack` is what it now holds where
+    /// the paste was, as long as `back`; `overPaste`, as long as the paste. An app may say yes to a
+    /// change without making it, and `back` may be the beginning of the paste.
+    public static func isUndone(pasted: String, back: String, overBack: String?, overPaste: String?) -> Bool {
+        if back.isEmpty { return overPaste != pasted }
+        return overBack == back && (length(of: back) >= length(of: pasted) || overPaste != pasted)
+    }
+
     /// The paste's length as a field counts it: in UTF-16 units, the way Accessibility ranges run.
     public static func length(of pasted: String) -> Int { pasted.utf16.count }
 }

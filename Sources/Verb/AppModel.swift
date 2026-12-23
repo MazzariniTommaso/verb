@@ -1449,7 +1449,7 @@ struct SheetWriting: Equatable {
                         let entry = record.id, app = target?.appName ?? ""
                         if !snapshot.autoInsert { record.delivery = "Ready to copy" }
                         else if let paste = session.edits {
-                            record.delivery = try await replace(paste, with: text, html: html, late: { self.pasteTakenLate(entry, app: app) })
+                            record.delivery = try await replace(paste, with: text, html: html, recording: { self.recordingPhase != .idle }, late: { self.pasteTakenLate(entry, app: app) })
                         } else {
                             record.delivery = try await inserter.insert(text, html: html, target: target, requireSelection: record.mode == .command, copied: copiedSelection,
                                                                         recording: { self.recordingPhase != .idle }, late: { self.pasteTakenLate(entry, app: app) })

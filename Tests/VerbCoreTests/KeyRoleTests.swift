@@ -49,6 +49,30 @@ final class KeyRoleTests: XCTestCase {
 /// Whether the last paste can still be edited or taken back: recent, in the same field, and
 /// exactly what the field holds before the cursor.
 final class LastPasteTests: XCTestCase {
+    func testTheDictationIsSelectedOnlyAsTheEditGoesInAndOtherwiseLetGo() {
+        XCTAssertTrue(LastPaste.maySelect(.ready, keysHeld: false))
+        XCTAssertFalse(LastPaste.maySelect(.ready, keysHeld: true))
+        for verdict in [LastPaste.Verdict.expired, .otherField, .textChanged] { XCTAssertFalse(LastPaste.maySelect(verdict, keysHeld: false)) }
+        XCTAssertTrue(LastPaste.putsCursorBack(selected: true, pasteSent: false))
+        XCTAssertFalse(LastPaste.putsCursorBack(selected: true, pasteSent: true))
+        XCTAssertFalse(LastPaste.putsCursorBack(selected: false, pasteSent: false), "nothing was selected")
+    }
+
+    func testAnUndoTheAppIgnoredIsNotReportedAsDone() {
+        func undone(_ pasted: String, _ back: String, _ field: String) -> Bool {
+            func first(_ length: Int) -> String? { field.utf16.count >= length ? String(decoding: field.utf16.prefix(length), as: UTF16.self) : nil }
+            return LastPaste.isUndone(pasted: pasted, back: back, overBack: back.isEmpty ? "" : first(back.utf16.count), overPaste: first(pasted.utf16.count))
+        }
+        XCTAssertTrue(undone("hello world", "hello", "hello"))
+        XCTAssertFalse(undone("hello world", "hello", "hello world"), "ignored, though the field begins with the old text")
+        XCTAssertTrue(undone("hello", "hello world", "hello world"))
+        XCTAssertFalse(undone("hello", "hello world", "hello"))
+        XCTAssertTrue(undone("hello", "", ""))
+        XCTAssertFalse(undone("hello", "", "hello"))
+        XCTAssertTrue(undone("Hi.", "ciao", "ciao"))
+        XCTAssertFalse(undone("Hi.", "ciao", "Hi."))
+    }
+
     func testUndoPutsBackWhatThePasteReplaced() {
         typealias Replaced = LastPaste.Replaced
         XCTAssertEqual(Replaced.seen(selectionLength: 0, selected: nil, copied: nil), .nothing)

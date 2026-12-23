@@ -49,21 +49,23 @@ extension AppModel {
         return paste
     }
 
-    /// An edit of the last dictation goes in: it is selected now that the new text is ready, if it is
-    /// still right before the cursor, and the new text takes its place. When nothing is sent to the
-    /// app, the cursor goes back where it was.
-    func replace(_ paste: PastedText, with text: String, html: String?, late: @escaping () -> Void) async throws -> String {
+    /// An edit of the last dictation goes in: it is selected now that the new text is ready and the
+    /// keys are up, if it is still right before the cursor, and the new text takes its place. When
+    /// nothing is sent to the app, the cursor goes back where it was.
+    func replace(_ paste: PastedText, with text: String, html: String?, recording: () -> Bool, late: @escaping () -> Void) async throws -> String {
+        guard try await inserter.keysReleased(recording: recording) else { return TextInserter.keysHeld }
         let now = TextTarget.capture(details: false)
         // Its age was checked when the keys went down.
-        guard let element = now?.element, let cursor = now?.range, lastPasteVerdict(of: now, paste: paste, window: .infinity) == .ready else { return TextInserter.keptMoved }
+        guard let element = now?.element, let cursor = now?.range,
+              LastPaste.maySelect(lastPasteVerdict(of: now, paste: paste, window: .infinity), keysHeld: TextInserter.modifierKeysDown) else { return TextInserter.keptMoved }
         let length = LastPaste.length(of: paste.text)
         guard setRange(CFRange(location: cursor.location - length, length: length), of: element) else { return TextInserter.keptMoved }
         var sent = false
-        defer { if !sent { _ = setRange(cursor, of: element) } }
+        defer { if LastPaste.putsCursorBack(selected: true, pasteSent: sent) { _ = setRange(cursor, of: element) } }
         // An app that took the range may show another text there.
         guard let selected = TextTarget.capture(includeSelection: true), selected.selection == paste.text else { return TextInserter.keptMoved }
         do {
-            let delivery = try await inserter.insert(text, html: html, target: selected, requireSelection: true, late: late)
+            let delivery = try await inserter.insert(text, html: html, target: selected, requireSelection: true, recording: recording, late: late)
             sent = inserter.sentPaste
             return delivery
         } catch {
@@ -84,9 +86,9 @@ extension AppModel {
         // Whether the field now holds what was there before. An app may say yes without doing it, or
         // leave what it wrote selected.
         func undone() -> Bool {
-            guard restored == 0 else { return FieldContext.text(element, CFRange(location: start, length: restored)) == back }
-            guard let after = TextTarget.selectedRange(element), after.location == start, after.length == 0 else { return false }
-            return FieldContext.text(element, CFRange(location: start, length: length)) != paste.text
+            if restored == 0 { guard let after = TextTarget.selectedRange(element), after.location == start, after.length == 0 else { return false } }
+            return LastPaste.isUndone(pasted: paste.text, back: back, overBack: restored == 0 ? "" : FieldContext.text(element, CFRange(location: start, length: restored)),
+                                      overPaste: FieldContext.text(element, CFRange(location: start, length: length)))
         }
         // Selected by its range, then replaced.
         guard setRange(CFRange(location: start, length: length), of: element),
