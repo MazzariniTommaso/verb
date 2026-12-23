@@ -737,13 +737,15 @@ struct SheetWriting: Equatable {
         _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
-    func notify(_ message: String) {
-        notice = message
+    /// `onScreen` is the message with what a tool printed about it: Activity keeps only the message.
+    func notify(_ message: String, onScreen: String? = nil) {
+        let shown = onScreen ?? message
+        notice = shown
         logActivity(message, level: .read)
-        Announcer.say(lang.message(message))
+        Announcer.say(lang.message(shown))
         guard !windowInView() else { return }
-        unread.removeAll { $0 == message }
-        unread.insert(message, at: 0)
+        unread.removeAll { $0 == shown }
+        unread.insert(shown, at: 0)
         if unread.count > 5 { unread.removeLast(unread.count - 5) }
         menuChanged?()
     }
@@ -1482,7 +1484,7 @@ struct SheetWriting: Equatable {
                 if !cancelled { RunLog.failed(id, phase: stage, error: error) }
                 // A request's card says what went wrong, or goes with the request.
                 if record.mode == .ask, answer != nil {
-                    if cancelled { closeAnswer() } else { answer?.streaming = false; answer?.problem = error.localizedDescription; answerArmed = cardKeys.mayArm }
+                    if cancelled { closeAnswer() } else { answer?.streaming = false; answer?.problem = error.onScreen; answerArmed = cardKeys.mayArm }
                 }
                 if wasCompleted {
                     // The entry keeps the text it had; only the reason the retry failed is shown.
@@ -1501,7 +1503,8 @@ struct SheetWriting: Equatable {
                 if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept, target: target, settings: snapshot, library: words, terms: terms, code: code) }
                 let unanswered = record.mode == .ask && error.localizedDescription == AppModel.writerNeeded
                 status = cancelled ? (keptRecording ? "Cancelled · recording saved" : "Cancelled") : record.mode == .command ? "Couldn't apply the edit" : unanswered ? AppModel.writerNeeded : record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"; outcome = cancelled ? .cancelled : .failed
-                if !cancelled { notify(error.localizedDescription + (keptRecording ? " " + (snapshot.retention == .none ? AppModel.heldForRetry : AppModel.savedForRetry) : "")) }
+                let kept = keptRecording ? " " + (snapshot.retention == .none ? AppModel.heldForRetry : AppModel.savedForRetry) : ""
+                if !cancelled { notify(error.localizedDescription + kept, onScreen: error.onScreen + kept) }
             }
         }
     }
@@ -1776,7 +1779,7 @@ struct SheetWriting: Equatable {
                 if snapshot.retention != .none { try store.save(DictationRecord(id: id, rawText: selection, text: output, appName: target.appName, bundleID: target.bundleID, engine: snapshot.cleanupModel, mode: .command, status: .completed, delivery: delivery)) }
             } catch {
                 if Task.isCancelled { status = "Transform cancelled"; outcome = .cancelled }
-                else { notify(error.localizedDescription); status = "Couldn't apply the transform"; outcome = .failed }
+                else { notify(error.localizedDescription, onScreen: error.onScreen); status = "Couldn't apply the transform"; outcome = .failed }
             }
         }
     }
@@ -1802,7 +1805,7 @@ struct SheetWriting: Equatable {
                 latestOriginal = selection; latestText = output
             } catch {
                 if Task.isCancelled { status = "Transform cancelled"; outcome = .cancelled }
-                else { notify(error.localizedDescription); status = "Couldn't apply the transform"; outcome = .failed }
+                else { notify(error.localizedDescription, onScreen: error.onScreen); status = "Couldn't apply the transform"; outcome = .failed }
             }
         }
     }
@@ -1870,7 +1873,7 @@ struct SheetWriting: Equatable {
         if (error as NSError).domain == NSCocoaErrorDomain && (error as NSError).code == NSFileWriteOutOfSpaceError || (error as NSError).domain == NSPOSIXErrorDomain && (error as NSError).code == Int(ENOSPC) {
             notify("The disk is full. Free some space, then try again: the download carries on where it stopped."); downloadStopped = true; return
         }
-        notify(error.localizedDescription)
+        notify(error.localizedDescription, onScreen: error.onScreen)
     }
     func downloadWriter() {
         guard !downloadingWriter, !downloadingSpeech, !busy else { return }; downloadingWriter = true; downloadProgress = 0; downloadStatus = "Starting the local writing engine…"; downloadStopped = false; downloadBaseline = nil

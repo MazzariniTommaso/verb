@@ -32,7 +32,7 @@ extension AppModel {
                 if let start = catalog.startingModel(current: settings.harnessOptions.model) { settings.harnessOptions.model = start }
                 try JSONStore.save(harnessCatalogs, to: paths.root.appendingPathComponent("harness-catalogs.json"))
             } catch is CancellationError { }
-            catch { if harnessRequest == request { harnessError = error.localizedDescription } }
+            catch { if harnessRequest == request { harnessError = error.onScreen } }
         }
     }
     func testHarness() {
@@ -47,7 +47,7 @@ extension AppModel {
                 try Task.checkCancellation()
                 harnessTestResult = "\(snapshot.harnessOptions.provider.title) · \(Date().timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)).locale(lang.locale))) s\n\(result)"; harnessTestPassed = true
             } catch is CancellationError { harnessTestResult = "Test cancelled."; harnessTestPassed = false }
-            catch { harnessTestResult = error.localizedDescription; harnessTestPassed = false }
+            catch { harnessTestResult = error.onScreen; harnessTestPassed = false }
         }
     }
 }

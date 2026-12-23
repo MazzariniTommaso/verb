@@ -232,6 +232,8 @@ enum Italian {
         "Copilot requested a tool. Verb only accepts text-only cleanup.": "Copilot ha chiesto di usare uno strumento. Verb accetta solo rifiniture di testo.",
         "Could not convert the recording.": "Impossibile convertire la registrazione.",
         "Could not download the writing model.": "Impossibile scaricare il modello di scrittura.",
+        "The CLI refused the request.": "La CLI ha rifiutato la richiesta.",
+        "Copilot couldn’t complete the request.": "Copilot non ha completato la richiesta.",
         "Could not open local history.": "Impossibile aprire la cronologia locale.",
         "Could not prepare 16 kHz audio for MLX.": "Impossibile preparare l'audio a 16 kHz per MLX.",
         "Could not prepare a history update.": "Impossibile preparare l'aggiornamento della cronologia.",

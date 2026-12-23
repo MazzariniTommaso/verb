@@ -95,7 +95,7 @@ final class CLIProcess: @unchecked Sendable {
                 // Read any final bytes written immediately before termination.
                 try pump()
                 if let data = try frame(), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] { return object }
-                throw VerbError("The CLI closed before completing its response. Check that it is current and signed in. " + errorText)
+                throw VerbError("The CLI closed before completing its response. Check that it is current and signed in.", detail: errorText)
             }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -110,12 +110,12 @@ final class CLIProcess: @unchecked Sendable {
         guard process.terminationStatus == 0 else {
             // Codex and Claude Code say why on standard output, as JSON, and nothing on standard error.
             let reason = errorText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? HarnessPolicy.failureReason(output: String(decoding: buffer, as: UTF8.self)) ?? "" : errorText
-            throw VerbError("The CLI failed (\(process.terminationStatus)). Check its login, model access and usage limits. " + reason)
+            throw VerbError("The CLI failed (\(process.terminationStatus)). Check its login, model access and usage limits.", detail: reason)
         }
         // A child that exited without reading the whole request answered something else.
         let settle = Date().addingTimeInterval(0.5)
         while input.busy, Date() < settle { try await Task.sleep(nanoseconds: 20_000_000) }
-        guard input.delivered else { throw VerbError("The CLI closed before completing its response. Check that it is current and signed in. " + errorText) }
+        guard input.delivered else { throw VerbError("The CLI closed before completing its response. Check that it is current and signed in.", detail: errorText) }
         return String(decoding: buffer, as: UTF8.self)
     }
     func request(_ method: String, _ params: [String: Any], id: Int) async throws -> [String: Any] {
@@ -123,7 +123,7 @@ final class CLIProcess: @unchecked Sendable {
         while true {
             let event = try await next()
             if event["id"] as? Int == id, event["method"] == nil {
-                if let error = event["error"] as? [String: Any] { throw VerbError("CLI: " + (error["message"] as? String ?? "Request failed")) }
+                if let error = event["error"] as? [String: Any] { throw VerbError("The CLI refused the request.", detail: error["message"] as? String) }
                 return event["result"] as? [String: Any] ?? [:]
             }
             try denyRequest(event)

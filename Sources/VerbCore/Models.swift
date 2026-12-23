@@ -408,6 +408,11 @@ public struct DictationStats: Codable, Equatable, Sendable {
         apps.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(count).map { ($0.key, $0.value) }
     }
 }
+public extension Error {
+    /// The message with what a tool printed about it, for the screen alone.
+    var onScreen: String { [localizedDescription, (self as? VerbError)?.detail].compactMap { $0 }.joined(separator: " ") }
+}
+
 /// Where a meeting's summary is written: on this Mac, by a writer elsewhere that gets the
 /// transcript, or nowhere because no writer can be used.
 public enum SummaryRoute: Equatable, Sendable { case onThisMac, sentTo(String), none }
@@ -810,7 +815,16 @@ extension Sequence where Element == DictationRecord {
     public var lastOriginal: String { first { !$0.rawText.isEmpty && !$0.isMacAction }?.rawText ?? "" }
 }
 public struct VerbError: LocalizedError, Sendable {
+    /// Verb's own sentence: the only part that is logged or stored.
     public let message: String
+    /// What a CLI, a server or a download printed about it. It may repeat the prompt, paths or
+    /// an account name, so it is only ever shown on screen.
+    public let detail: String?
     public var errorDescription: String? { message }
-    public init(_ message: String) { self.message = message }
+    public init(_ message: String, detail: String? = nil) {
+        // Verb's own advice to sign in, which a CLI's account check stands for, is part of what it says.
+        if detail == HarnessPolicy.notSignedIn { self.message = message + " " + HarnessPolicy.notSignedIn; self.detail = nil; return }
+        self.message = message
+        self.detail = detail.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
 }

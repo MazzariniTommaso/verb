@@ -267,7 +267,7 @@ public final class ModelClient: @unchecked Sendable {
         for try await line in bytes.lines {
             try Task.checkCancellation()
             guard let data = line.data(using: .utf8), let update = try? JSONDecoder().decode(Update.self, from: data) else { continue }
-            if let error = update.error { throw VerbError(error) }
+            if let error = update.error { throw VerbError("Could not download the writing model.", detail: error) }
             if update.status == "success" { succeeded = true }
             progress((update.completed ?? 0) / max(update.total ?? 1, 1), update.status ?? "Downloading…")
         }

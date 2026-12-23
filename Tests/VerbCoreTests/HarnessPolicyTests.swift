@@ -14,6 +14,15 @@ final class HarnessPolicyTests: XCTestCase {
         settings.harnessOptions.provider = .claude; XCTAssertEqual(settings.harnessOptions.model, "haiku")
         settings.harnessOptions.provider = .codex; XCTAssertEqual(settings.harnessOptions.model, "account-model")
     }
+    func testWhatAToolPrintedStaysOutOfTheMessage() {
+        let failed = VerbError("The CLI failed (1).", detail: "  no access for /Users/anna\n")
+        XCTAssertEqual(failed.message, "The CLI failed (1)."); XCTAssertEqual(failed.localizedDescription, "The CLI failed (1).")
+        XCTAssertEqual(failed.detail, "no access for /Users/anna")
+        XCTAssertNil(VerbError("The CLI failed (1).", detail: " \n").detail)
+        // Verb's own advice to sign in is part of what it says.
+        let signedOut = VerbError("The CLI failed (1).", detail: HarnessPolicy.notSignedIn)
+        XCTAssertEqual(signedOut.message, "The CLI failed (1). " + HarnessPolicy.notSignedIn); XCTAssertNil(signedOut.detail)
+    }
     func testTheWriterInTheLogIsTheOneReallyUsed() {
         var settings = Settings()
         XCTAssertEqual(settings.writerDescription, "local, qwen3:4b-instruct-2507-q4_K_M")

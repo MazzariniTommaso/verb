@@ -326,7 +326,7 @@ extension AppModel {
             if var journal = MeetingJournal.load(from: recording.folder) { journal.failed = true; journal.tries = (journal.tries ?? 0) + 1; journal.save(in: recording.folder) }
             meeting = .idle; menuChanged?(); scheduleIdleUnload()
             reloadFailedMeetings()
-            notify(AppModel.meetingNotWritten + " " + error.localizedDescription)
+            notify(AppModel.meetingNotWritten + " " + error.localizedDescription, onScreen: AppModel.meetingNotWritten + " " + error.onScreen)
         }
     }
 

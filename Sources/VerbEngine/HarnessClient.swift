@@ -226,7 +226,7 @@ public final class HarnessClient: @unchecked Sendable {
             let output = try await run(executable, Self.claudeEditArguments(model: options.model, system: system, in: directory, search: search), in: directory, input: user, timeout: Self.timeout(search: search), trace: trace)
             let result = try object(output)
             if search, case let count = Self.searches(in: result), count > 0 { trace?("web search used, \(count) \(count == 1 ? "search" : "searches")") }
-            guard result["is_error"] as? Bool != true, result["subtype"] as? String == "success", let text = result["result"] as? String else { throw VerbError("Claude could not complete cleanup. Check model access or your subscription limit. " + (result["result"] as? String ?? "")) }
+            guard result["is_error"] as? Bool != true, result["subtype"] as? String == "success", let text = result["result"] as? String else { throw VerbError("Claude could not complete cleanup. Check model access or your subscription limit.", detail: result["result"] as? String) }
             return text
         case .codex:
             // Metadata check prevents an API-authenticated CLI from consuming API credit.
@@ -303,7 +303,7 @@ public final class HarnessClient: @unchecked Sendable {
                 let type = value["type"] as? String ?? "", data = value["data"] as? [String: Any] ?? [:]
                 if type == "assistant.message", let content = data["content"] as? String { text = content }
                 if type == "permission.requested" { throw VerbError("Copilot requested a tool. Verb only accepts text-only cleanup.") }
-                if type == "session.error" { throw VerbError("Copilot: " + (data["message"] as? String ?? "Edit failed")) }
+                if type == "session.error" { throw VerbError("Copilot couldn’t complete the request.", detail: data["message"] as? String) }
                 if type == "session.idle" { return text }
             }
         } onCancel: { child.stop() }

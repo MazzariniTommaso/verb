@@ -103,7 +103,12 @@ final class HarnessTests: XCTestCase {
             let start = Date()
             child.sendText(request)
             do { _ = try await child.collect(); XCTFail("A request the CLI never read must not succeed") }
-            catch { XCTAssertTrue(error.localizedDescription.contains(expected) && error.localizedDescription.contains("input refused"), error.localizedDescription) }
+            catch {
+                XCTAssertTrue(error.localizedDescription.contains(expected), error.localizedDescription)
+                // What the CLI printed is for the screen only: the log, History and the report take the message.
+                XCTAssertFalse(error.localizedDescription.contains("input refused"))
+                XCTAssertEqual((error as? VerbError)?.detail, "input refused")
+            }
             XCTAssertLessThan(Date().timeIntervalSince(start), 3)
         }
     }
