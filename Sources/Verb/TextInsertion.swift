@@ -510,12 +510,13 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         if pending { pastedChangeCount = nil; previousClipboard = []; supply = nil; lastRead = nil; posted = nil; late = nil }
         let before = board.changeCount, input = userInput()
         guard Self.postCommand(CommandKeys.copy) else { if pending { Self.write(saved, to: board); settle(saved) }; return .unasked }
+        // Kept here too, so that quitting meanwhile gives it back.
+        copying = (saved, before, pending, input)
         // A task of its own, which a cancel doesn't reach: the app's copy may still be on its way, and
         // the clipboard is given back before Verb stops.
         let copied = await Task { @MainActor () -> CopiedSelection in
             // The app copies in its own time; half a second is plenty. Nothing copied means nothing selected.
             var copied = CopiedSelection.nothing, yours = false
-            self.copying = (saved, before, pending, input)
             defer { self.copying = nil }
             for _ in 0..<25 {
                 try? await Task.sleep(nanoseconds: 20_000_000)
