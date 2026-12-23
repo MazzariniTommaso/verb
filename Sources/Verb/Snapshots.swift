@@ -164,6 +164,11 @@ import VerbEngine
                     model.meetingNotes = t("Budget: ask Luca about Q3", "Budget: chiedere a Luca del Q3")
                     model.page = .notes
                     try save("page-notes-meeting", MainView().modifier(WindowChrome()), width: 1080, height: 780)
+                    // With a writing model elsewhere, the screen says where the transcript goes.
+                    let withThisMac = model.settings
+                    model.settings.cleanupProvider = .endpoint; model.settings.cleanupEndpoint = "https://api.example.com/v1/chat/completions"; model.settings.allowRemoteProcessing = true
+                    try save("page-notes-meeting-remote", MainView().modifier(WindowChrome()), width: 1080, height: 780)
+                    model.settings = withThisMac
                     model.meeting = .idle; model.meetingNotes = ""
                     try save("menu-header", MenuHeader(title: t("Ready", "Pronto"), hint: model.shortcutHint(t)).background(Color(nsColor: .windowBackgroundColor)), width: 280, height: 52)
                     // Listening for "Ehi Verb": Home, the sidebar and the menu say so.
@@ -172,7 +177,10 @@ import VerbEngine
                     try save("menu-header-listening", MenuHeader(title: t("Listening", "In ascolto"), hint: model.startHint(t), mark: .listening, markLabel: t("Listening", "In ascolto")).background(Color(nsColor: .windowBackgroundColor)), width: 280, height: 52)
                     model.voiceListening = false; model.settings.voiceOptions.wakeWord = false
                     // Keys that can't work: the menu says why instead of Ready.
-                    try save("menu-header-problem", MenuHeader(title: t("Keys blocked", "Tasti bloccati"), hint: t("Terminal has secure input on", "Terminale ha l’input sicuro attivo"), mark: .problem, markLabel: t("Keys blocked", "Tasti bloccati")).background(Color(nsColor: .windowBackgroundColor)), width: 280, height: 52)
+                    model.keysBlockedBy = t("Terminal", "Terminale")
+                    let problem = model.menuStatus(t)
+                    try save("menu-header-problem", MenuHeader(title: problem.title, hint: problem.hint, mark: .problem, markLabel: problem.title).background(Color(nsColor: .windowBackgroundColor)), width: 280, height: 52)
+                    model.keysBlockedBy = nil
 
                     // Trying the phrase: the engine wrote it another way, which can be taught.
                     model.page = .settings; model.settingsTab = .voice
@@ -275,6 +283,7 @@ import VerbEngine
             OverlayState(name: "message-cancelled", size: OverlayState.message, apply: { idle(); model.outcome = .cancelled; model.restorable = CancelledDictation(record: DictationRecord(duration: 4), target: nil, settings: model.settings, library: model.library) }),
             OverlayState(name: "message-no-field", size: OverlayState.message, apply: { idle(); model.outcome = .copyOnly; model.status = TextInserter.keptNoField }),
             OverlayState(name: "message-failed", size: OverlayState.message, apply: { idle(); model.outcome = .failed; model.status = "Couldn't finish dictation"; model.keptRecording = true; model.failedID = UUID() }),
+            OverlayState(name: "message-failed-no-retry", size: OverlayState.message, apply: { idle(); model.outcome = .failed; model.status = "Couldn't apply the edit"; model.keptRecording = false; model.failedID = nil }),
             OverlayState(name: "message-no-writer", size: OverlayState.message, apply: { idle(); model.outcome = .noWriter(.notDownloaded, wordsKept: true); model.status = WriterProblem.notDownloaded.sentence }),
             OverlayState(name: "message-blocked", size: OverlayState.message, apply: { idle(); model.blockedPressed = .accessibility }),
             OverlayState(name: "message-nothing-heard", size: OverlayState.message, apply: { idle(); model.outcome = .empty; model.status = "No speech detected" }),
