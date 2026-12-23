@@ -43,7 +43,7 @@ extension AppModel {
             defer { harnessTesting = false }
             let start = Date()
             do {
-                let result = try await client.edit(text: "Ehm, il gatto è sul divano, anzi sulla sedia.", style: .natural, vocabulary: [], settings: snapshot, key: "")
+                let result = try await client.edit(text: "Ehm, il gatto è sul divano, anzi sulla sedia.", style: .natural, vocabulary: [], settings: snapshot, key: "", stillAllowed: remoteStillAllowed)
                 try Task.checkCancellation()
                 harnessTestResult = "\(snapshot.harnessOptions.provider.title) · \(Date().timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)).locale(lang.locale))) s\n\(result)"; harnessTestPassed = true
             } catch is CancellationError { harnessTestResult = "Test cancelled."; harnessTestPassed = false }

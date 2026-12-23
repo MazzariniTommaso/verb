@@ -25,15 +25,37 @@ final class HarnessTests: XCTestCase {
             if provider == .codex { XCTAssertEqual(catalog.models.count, 2, "Follow pagination") }
             var settings = Settings(); settings.cleanupProvider = .harness; settings.allowRemoteProcessing = true
             settings.harnessOptions.provider = provider; settings.harnessOptions.model = "live-model"; settings.harnessOptions.executable = executable
-            let result = try await ModelClient().edit(text: "Ehm, il gatto è sul divano, anzi sulla sedia.", style: .natural, vocabulary: [VocabularyEntry(word: "Mazzarini")], settings: settings, key: "ignored-api-key")
+            let result = try await ModelClient().edit(text: "Ehm, il gatto è sul divano, anzi sulla sedia.", style: .natural, vocabulary: [VocabularyEntry(word: "Mazzarini")], settings: settings, key: "ignored-api-key", stillAllowed: { true })
             XCTAssertEqual(result, "Il gatto è sulla sedia.", provider.rawValue)
         }
     }
     func testRemoteOffRejectsBeforeExecutableOrNetwork() async throws {
         var settings = Settings(); settings.cleanupProvider = .harness
         settings.harnessOptions.model = "live-model"; settings.harnessOptions.executable = "/missing/executable"
-        do { _ = try await HarnessClient().edit(system: "", user: "private", settings: settings); XCTFail("Remote must be blocked") }
+        do { _ = try await HarnessClient().edit(system: "", user: "private", settings: settings, stillAllowed: { true }); XCTFail("Remote must be blocked") }
         catch { XCTAssertTrue(error.localizedDescription.contains("Remote processing is off")) }
+    }
+    func testRemoteProcessingTurnedOffDuringTheLoginCheckSendsNothing() async throws {
+        for provider in HarnessProvider.allCases {
+            var settings = Settings(); settings.cleanupProvider = .harness; settings.allowRemoteProcessing = true
+            settings.harnessOptions.provider = provider; settings.harnessOptions.model = "live-model"; settings.harnessOptions.executable = try fixture(provider)
+            do { _ = try await ModelClient().edit(text: "Ehm, il gatto è sul divano.", style: .natural, vocabulary: [], settings: settings, key: "", stillAllowed: { false }); XCTFail("\(provider.rawValue): nothing may be sent") }
+            catch { XCTAssertTrue(error.localizedDescription.hasPrefix("Remote processing is off."), provider.rawValue + ": " + error.localizedDescription) }
+        }
+    }
+    func testClaudeCodeIsNeverStartedWithTheTextOnceRemoteProcessingIsOff() async throws {
+        let calls = directory.appendingPathComponent("calls")
+        let executable = try script("claude", """
+            echo "$*" >> '\(calls.path)'
+            echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"pro"}'
+            """)
+        var settings = Settings(); settings.cleanupProvider = .harness; settings.allowRemoteProcessing = true
+        settings.harnessOptions.provider = .claude; settings.harnessOptions.model = "live-model"; settings.harnessOptions.executable = executable
+        do { _ = try await HarnessClient().edit(system: "", user: "private", settings: settings, stillAllowed: { false }); XCTFail("Nothing may be sent") }
+        catch { XCTAssertTrue(error.localizedDescription.hasPrefix("Remote processing is off."), error.localizedDescription) }
+        let ran = try String(contentsOf: calls, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(ran.count, 1, "the login check alone")
+        XCTAssertTrue(ran.first?.contains("auth status") == true)
     }
     func testWorkspacesLeftBehindAreRemovedAfterAnHour() throws {
         let fm = FileManager.default
@@ -82,7 +104,7 @@ final class HarnessTests: XCTestCase {
             """)
         var settings = Settings(); settings.cleanupProvider = .harness; settings.allowRemoteProcessing = true
         settings.harnessOptions.provider = .claude; settings.harnessOptions.model = "live-model"; settings.harnessOptions.executable = executable
-        do { _ = try await HarnessClient().edit(system: "", user: "private", settings: settings); XCTFail("Too old") }
+        do { _ = try await HarnessClient().edit(system: "", user: "private", settings: settings, stillAllowed: { true }); XCTFail("Too old") }
         catch { XCTAssertEqual(error.onScreen, HarnessPolicy.claudeTooOld) }
         do { _ = try await HarnessClient().discover(.claude, override: executable); XCTFail("Too old") }
         catch { XCTAssertEqual(error.onScreen, HarnessPolicy.claudeTooOld) }
@@ -212,7 +234,7 @@ final class HarnessTests: XCTestCase {
         }
         var settings = Settings(); settings.cleanupProvider = .harness; settings.allowRemoteProcessing = true
         settings.harnessOptions.provider = .gemini; settings.harnessOptions.model = "live-model"; settings.harnessOptions.executable = "/missing/gemini"
-        do { _ = try await HarnessClient().edit(system: "", user: "", settings: settings); XCTFail("Expected a missing CLI") }
+        do { _ = try await HarnessClient().edit(system: "", user: "", settings: settings, stillAllowed: { true }); XCTFail("Expected a missing CLI") }
         catch { XCTAssertEqual(error.localizedDescription, "Gemini CLI is not installed or its executable moved.") }
     }
     func testCatalogParsersDoNotInventModels() throws {

@@ -48,7 +48,7 @@ public final class ModelClient: @unchecked Sendable {
     }
     /// `stillAllowed` is remote processing as it is set at the moment of the upload: preparing the
     /// audio takes long enough for it to be turned off.
-    public func transcribe(url: URL, settings: Settings, key: String, vocabulary: [VocabularyEntry], stillAllowed: @Sendable () async -> Bool = { true }) async throws -> SpeechResult {
+    public func transcribe(url: URL, settings: Settings, key: String, vocabulary: [VocabularyEntry], stillAllowed: @Sendable () async -> Bool) async throws -> SpeechResult {
         let endpoint = try EndpointPolicy.validate(settings.speechEndpoint, allowRemote: settings.allowRemoteProcessing)
         let upload = try await compactUpload(url)
         defer { if upload != url { try? FileManager.default.removeItem(at: upload) } }
@@ -130,13 +130,13 @@ public final class ModelClient: @unchecked Sendable {
         }
     }
     /// `personal` is what the user wrote about themselves, which shapes names, tone and signatures.
-    public func edit(text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, key: String, instruction: String? = nil, selection: String? = nil, customStyle: String? = nil, personal: String? = nil, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
+    public func edit(text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, key: String, instruction: String? = nil, selection: String? = nil, customStyle: String? = nil, personal: String? = nil, stillAllowed: @escaping @Sendable () async -> Bool, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
         let words = (selection ?? text).split(whereSeparator: \.isWhitespace).count
         return try await Self.within(settings.cleanupProvider.writerDeadline(words: words)) {
-            try await self.edited(text: text, style: style, vocabulary: vocabulary, settings: settings, key: key, instruction: instruction, selection: selection, customStyle: customStyle, personal: personal, trace: trace)
+            try await self.edited(text: text, style: style, vocabulary: vocabulary, settings: settings, key: key, instruction: instruction, selection: selection, customStyle: customStyle, personal: personal, stillAllowed: stillAllowed, trace: trace)
         }
     }
-    private func edited(text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, key: String, instruction: String?, selection: String?, customStyle: String?, personal: String?, trace: (@Sendable (String) -> Void)?) async throws -> String {
+    private func edited(text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, key: String, instruction: String?, selection: String?, customStyle: String?, personal: String?, stillAllowed: @Sendable () async -> Bool, trace: (@Sendable (String) -> Void)?) async throws -> String {
         guard settings.cleanupProvider != .off else { throw VerbError("Enable a writing model in Models to use voice editing.") }
         let system: String
         if instruction != nil {
@@ -146,7 +146,7 @@ public final class ModelClient: @unchecked Sendable {
         let payload = instruction.map { ["instruction": $0, "text": selection ?? text] } ?? ["text": text]
         let user = String(data: try JSONSerialization.data(withJSONObject: payload), encoding: .utf8)!
         if settings.cleanupProvider == .harness {
-            let response = try await HarnessClient().edit(system: system, user: user, settings: settings, trace: trace)
+            let response = try await HarnessClient().edit(system: system, user: user, settings: settings, stillAllowed: stillAllowed, trace: trace)
             return try TextRules.validateCleanup(original: selection ?? text, result: response)
         }
         let isLocal = settings.cleanupProvider == .local
@@ -165,11 +165,13 @@ public final class ModelClient: @unchecked Sendable {
         var request = URLRequest(url: endpoint); request.httpMethod = "POST"; request.httpBody = try JSONSerialization.data(withJSONObject: json)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !isLocal, !key.isEmpty { request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
+        if !isLocal { try await confirmServer(settings.cleanupEndpoint, model: model, stillAllowed) }
         var (data, status) = try await exchange(request, via: Self.work)
         if !isLocal, status == 400, Self.refusesSamplingParameters(data) {
             // OpenAI's reasoning models (the o-series, gpt-5) take neither a temperature nor max_tokens.
             json["temperature"] = nil; json["max_tokens"] = nil; json["max_completion_tokens"] = answer
             request.httpBody = try JSONSerialization.data(withJSONObject: json)
+            try await confirmServer(settings.cleanupEndpoint, model: model, stillAllowed)
             (data, status) = try await exchange(request, via: Self.work)
         }
         data = try Self.accept(data, status: status)
@@ -192,16 +194,16 @@ public final class ModelClient: @unchecked Sendable {
     /// hears the whole answer so far, from a model on this Mac or a server that streams. A
     /// subscription CLI answers at once, at the end.
     /// `search` is for the answer to a request: Claude Code may then search the web.
-    public func ask(system: String, user: String, settings: Settings, key: String, search: Bool = false, trace: (@Sendable (String) -> Void)? = nil, partial: (@Sendable (String) -> Void)? = nil) async throws -> String {
+    public func ask(system: String, user: String, settings: Settings, key: String, search: Bool = false, stillAllowed: @escaping @Sendable () async -> Bool, trace: (@Sendable (String) -> Void)? = nil, partial: (@Sendable (String) -> Void)? = nil) async throws -> String {
         let words = user.split(whereSeparator: \.isWhitespace).count
         return try await Self.within(settings.cleanupProvider.writerDeadline(words: words, search: search)) {
-            try await self.answered(system: system, user: user, settings: settings, key: key, search: search, trace: trace, partial: partial)
+            try await self.answered(system: system, user: user, settings: settings, key: key, search: search, stillAllowed: stillAllowed, trace: trace, partial: partial)
         }
     }
-    private func answered(system: String, user: String, settings: Settings, key: String, search: Bool, trace: (@Sendable (String) -> Void)?, partial: (@Sendable (String) -> Void)?) async throws -> String {
+    private func answered(system: String, user: String, settings: Settings, key: String, search: Bool, stillAllowed: @Sendable () async -> Bool, trace: (@Sendable (String) -> Void)?, partial: (@Sendable (String) -> Void)?) async throws -> String {
         guard settings.cleanupProvider != .off else { throw VerbError("Choose a writing model in Models to ask Verb.") }
         if settings.cleanupProvider == .harness {
-            let answer = try await HarnessClient().edit(system: system, user: user, settings: settings, search: search, trace: trace)
+            let answer = try await HarnessClient().edit(system: system, user: user, settings: settings, search: search, stillAllowed: stillAllowed, trace: trace)
             return Assistant.tidyAnswer(answer)
         }
         let isLocal = settings.cleanupProvider == .local
@@ -216,6 +218,7 @@ public final class ModelClient: @unchecked Sendable {
         var request = URLRequest(url: endpoint); request.httpMethod = "POST"; request.httpBody = try JSONSerialization.data(withJSONObject: json)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !isLocal, !key.isEmpty { request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
+        if !isLocal { try await confirmServer(settings.cleanupEndpoint, model: model, stillAllowed) }
         let (bytes, response) = try await Self.work.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw VerbError("The model server returned an invalid response.") }
         if !(200..<300).contains(http.statusCode) {
@@ -223,6 +226,7 @@ public final class ModelClient: @unchecked Sendable {
             for try await byte in bytes { body.append(byte); if body.count > 16_000 { break } }
             // A reasoning model takes neither a temperature nor max_tokens: asked again without, at once.
             if !isLocal, http.statusCode == 400, Self.refusesSamplingParameters(body) {
+                try await confirmServer(settings.cleanupEndpoint, model: model, stillAllowed)
                 return try await askOnce(endpoint: endpoint, model: model, system: system, user: user, key: key)
             }
             _ = try Self.accept(body, status: http.statusCode)
@@ -248,6 +252,13 @@ public final class ModelClient: @unchecked Sendable {
         guard !tidy.isEmpty, !tidy.contains("<think>") else { throw VerbError("The writing model returned empty text.") }
         return tidy
     }
+    /// Right before text goes to your writing server: with remote processing off by then, only a
+    /// server and a model on this Mac may have it.
+    private func confirmServer(_ endpoint: String, model: String, _ stillAllowed: @Sendable () async -> Bool) async throws {
+        guard !(await stillAllowed()) else { return }
+        _ = try EndpointPolicy.validate(endpoint, allowRemote: false)
+        try EndpointPolicy.localModel(model)
+    }
     /// The same request without streaming or sampling settings, for a reasoning model.
     private func askOnce(endpoint: URL, model: String, system: String, user: String, key: String) async throws -> String {
         let json: [String: Any] = ["model": model, "messages": [["role": "system", "content": system], ["role": "user", "content": user]], "max_completion_tokens": 1500]
@@ -269,7 +280,7 @@ public final class ModelClient: @unchecked Sendable {
     /// dictation waits neither for the model to load nor for the instructions to be read.
     public func warmUp(settings: Settings, vocabulary: [VocabularyEntry]) async {
         guard settings.cleanupProvider == .local else { return }
-        _ = try? await edit(text: "Ok.", style: settings.style, vocabulary: vocabulary, settings: settings, key: "")
+        _ = try? await edit(text: "Ok.", style: settings.style, vocabulary: vocabulary, settings: settings, key: "", stillAllowed: { false })
     }
     /// Takes the local writing model out of memory now; the next edit loads it again.
     public func unloadLocal(model: String) async {

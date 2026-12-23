@@ -234,7 +234,7 @@ public final class HarnessClient: @unchecked Sendable {
     /// `trace` hears the steps of the call, with no text: the login check, the CLI launched, its first
     /// output and its end, so a slow answer can be split into start-up and the model's own time.
     /// `search` lets Claude Code search the web while it answers a request; no other CLI takes it.
-    public func edit(system: String, user: String, settings: Settings, search: Bool = false, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
+    public func edit(system: String, user: String, settings: Settings, search: Bool = false, stillAllowed: @Sendable () async -> Bool, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
         try HarnessPolicy.requireCloud(settings)
         let options = settings.harnessOptions, provider = options.provider
         guard let executable = Self.executable(for: provider, override: options.executable) else { throw VerbError("\(Self.cliName(provider)) is not installed or its executable moved.") }
@@ -245,6 +245,7 @@ public final class HarnessClient: @unchecked Sendable {
                 trace?("CLI login check start"); _ = try await claudeAccount(executable, directory); Self.confirm("claude:" + executable); trace?("CLI login check end")
             }
             let arguments = try Self.claudeEditArguments(model: options.model, system: system, in: directory, search: search)
+            try await confirmRemote(settings, stillAllowed)
             let output = try await current { try await run(executable, arguments, in: directory, input: user, timeout: Self.timeout(search: search), trace: trace) }
             let result = try object(output)
             if search, case let count = Self.searches(in: result), count > 0 { trace?("web search used, \(count) \(count == 1 ? "search" : "searches")") }
@@ -262,6 +263,7 @@ public final class HarnessClient: @unchecked Sendable {
             var args = ["exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--model", options.model, "--json", "--output-schema", schema.path, "-c", "forced_login_method=\"chatgpt\"", "-c", "model_provider=\"openai\"", "-c", "web_search=\"disabled\"", "-c", "project_doc_max_bytes=0", "-c", "model_reasoning_effort=\"low\"", "-c", "analytics.enabled=false"]
             for feature in ["shell_tool", "unified_exec", "code_mode", "code_mode_host", "multi_agent", "multi_agent_v2", "hooks", "plugins", "apps"] { args += ["-c", "features.\(feature)=false"] }
             args += ["-"]
+            try await confirmRemote(settings, stillAllowed)
             let output = try await run(executable, args, in: directory, input: system + "\nReturn the edited dictation in the JSON text field.\nInput JSON:\n" + user, timeout: 100, trace: trace)
             var text: String?
             for line in output.components(separatedBy: .newlines) {
@@ -272,7 +274,7 @@ public final class HarnessClient: @unchecked Sendable {
             guard let text, let result = try object(text)["text"] as? String else { throw VerbError("Codex did not return a complete edited transcript.") }
             return result
         case .cursor:
-            return try await cursorEdit(executable, directory, model: options.model, prompt: system + "\nInput JSON:\n" + user)
+            return try await cursorEdit(executable, directory, settings: settings, prompt: system + "\nInput JSON:\n" + user, stillAllowed: stillAllowed)
         case .gemini:
             let child = try acpProcess(executable, directory, provider: .gemini); defer { child.stop() }
             return try await withTaskCancellationHandler {
@@ -281,6 +283,7 @@ public final class HarnessClient: @unchecked Sendable {
                 if (session["configOptions"] as? [[String: Any]])?.contains(where: { $0["id"] as? String == "model" }) == true {
                     _ = try await child.request("session/set_config_option", ["sessionId": id, "configId": "model", "value": options.model], id: 3)
                 } else { _ = try await child.request("session/set_model", ["sessionId": id, "modelId": options.model], id: 3) }
+                try await confirmRemote(settings, stillAllowed)
                 try child.send(["jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": ["sessionId": id, "prompt": [["type": "text", "text": system + "\nInput JSON:\n" + user]]]])
                 var text = ""
                 while true {
@@ -292,29 +295,37 @@ public final class HarnessClient: @unchecked Sendable {
                 }
             } onCancel: { child.stop() }
         case .copilot:
-            return try await copilotEdit(executable, directory, model: options.model, system: system, user: user)
+            return try await copilotEdit(executable, directory, settings: settings, system: system, user: user, stillAllowed: stillAllowed)
         }
     }
-    private func cursorEdit(_ executable: String, _ directory: URL, model: String, prompt: String) async throws -> String {
+    /// Asked after the login check, right before your text is handed to the CLI: the check takes long
+    /// enough for remote processing to be turned off.
+    private func confirmRemote(_ settings: Settings, _ stillAllowed: @Sendable () async -> Bool) async throws {
+        var now = settings; now.allowRemoteProcessing = await stillAllowed()
+        try HarnessPolicy.requireCloud(now)
+    }
+    private func cursorEdit(_ executable: String, _ directory: URL, settings: Settings, prompt: String, stillAllowed: @Sendable () async -> Bool) async throws -> String {
         let status = try await run(executable, ["status"], in: directory)
         try Self.validateCursorLogin(status)
         let configDirectory = directory.appendingPathComponent(".cursor")
         try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
         let config: [String: Any] = ["permissions": ["allow": [], "deny": ["Shell(*)", "Read(**)", "Read(/**)", "Write(**)", "Write(/**)", "WebFetch(*)", "Mcp(*:*)"]]]
         try JSONSerialization.data(withJSONObject: config).write(to: configDirectory.appendingPathComponent("cli.json"))
-        let output = try await run(executable, ["--print", "--mode", "ask", "--model", model, "--output-format", "json", "--workspace", directory.path, "--sandbox", "enabled"], in: directory, input: prompt, timeout: 100)
+        try await confirmRemote(settings, stillAllowed)
+        let output = try await run(executable, ["--print", "--mode", "ask", "--model", settings.harnessOptions.model, "--output-format", "json", "--workspace", directory.path, "--sandbox", "enabled"], in: directory, input: prompt, timeout: 100)
         let result = try object(output)
         guard result["is_error"] as? Bool != true, let text = (result["result"] ?? result["text"]) as? String else { throw VerbError("Cursor did not return a complete edit. Check the CLI version, login and usage limits.") }
         return text
     }
-    private func copilotEdit(_ executable: String, _ directory: URL, model: String, system: String, user: String) async throws -> String {
+    private func copilotEdit(_ executable: String, _ directory: URL, settings: Settings, system: String, user: String, stillAllowed: @Sendable () async -> Bool) async throws -> String {
         let child = try copilot(executable, directory); defer { child.stop() }
         return try await withTaskCancellationHandler {
             _ = try HarnessPolicy.subscriptionAccount(.copilot, await copilotAccount(child))
-            let options: [String: Any] = ["model": model, "clientName": "Verb", "workingDirectory": directory.path, "systemMessage": ["mode": "replace", "content": system], "availableTools": [], "toolFilterPrecedence": "excluded", "mcpServers": [:], "customAgents": [], "requestPermission": true, "requestUserInput": false, "enableSessionTelemetry": false, "enableSessionStore": false, "enableFileHooks": false, "enableHostGitOperations": false, "enableSkills": false, "enableOnDemandInstructionDiscovery": false, "customAgentsLocalOnly": true, "enableConfigDiscovery": false, "mcpOAuthTokenStorage": "in-memory", "skipEmbeddingRetrieval": true, "embeddingCacheStorage": "in-memory", "memory": ["enabled": false], "streaming": false]
+            let options: [String: Any] = ["model": settings.harnessOptions.model, "clientName": "Verb", "workingDirectory": directory.path, "systemMessage": ["mode": "replace", "content": system], "availableTools": [], "toolFilterPrecedence": "excluded", "mcpServers": [:], "customAgents": [], "requestPermission": true, "requestUserInput": false, "enableSessionTelemetry": false, "enableSessionStore": false, "enableFileHooks": false, "enableHostGitOperations": false, "enableSkills": false, "enableOnDemandInstructionDiscovery": false, "customAgentsLocalOnly": true, "enableConfigDiscovery": false, "mcpOAuthTokenStorage": "in-memory", "skipEmbeddingRetrieval": true, "embeddingCacheStorage": "in-memory", "memory": ["enabled": false], "streaming": false]
             let session = try await child.request("session.create", options, id: 2)
             guard let id = session["sessionId"] as? String else { throw VerbError("Copilot could not start a text-only session.") }
             _ = try await child.request("session.options.update", ["sessionId": id, "skipCustomInstructions": true, "customAgentsLocalOnly": true, "coauthorEnabled": false, "manageScheduleEnabled": false, "installedPlugins": [], "includedBuiltinSkills": []], id: 4)
+            try await confirmRemote(settings, stillAllowed)
             try child.send(["jsonrpc": "2.0", "id": 3, "method": "session.send", "params": ["sessionId": id, "prompt": user]])
             var text = ""
             while true {

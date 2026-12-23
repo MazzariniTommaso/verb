@@ -1305,7 +1305,7 @@ struct SheetWriting: Equatable {
                                                          progress: progressReport(for: id, duration: record.duration))
                     workProgress = nil
                 }
-                else { result = try await client.transcribe(url: url, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("speech"), vocabulary: words.vocabulary, stillAllowed: { await MainActor.run { self.settings.allowRemoteProcessing } }) }
+                else { result = try await client.transcribe(url: url, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("speech"), vocabulary: words.vocabulary, stillAllowed: remoteStillAllowed) }
                 try Task.checkCancellation()
                 RunLog.mark(id, "transcribed", "\(snapshot.speechProvider == .onDevice ? snapshot.localModel : snapshot.speechModel), audio \(String(format: "%.1f", record.duration)) s, speech took \(Int(result.seconds * 1000)) ms")
                 stage = "rules"
@@ -1386,7 +1386,7 @@ struct SheetWriting: Equatable {
                     guard selection.split(whereSeparator: \.isWhitespace).count <= most else { try discard(record); status = "Select at most \(most) words for a voice edit."; outcome = .hint; return }
                     RunLog.mark(id, "writing model start", snapshot.writerDescription)
                     if snapshot.cleanupProvider == .local { try await writer.start() }
-                    output = try await client.edit(text: corrected, style: .natural, vocabulary: words.vocabulary, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("cleanup"), instruction: corrected, selection: selection, trace: RunLog.tracer(id))
+                    output = try await client.edit(text: corrected, style: .natural, vocabulary: words.vocabulary, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("cleanup"), instruction: corrected, selection: selection, stillAllowed: remoteStillAllowed, trace: RunLog.tracer(id))
                     RunLog.mark(id, "writing model end", "answered")
                     record.rawText = selection; editedSelection = selection
                 } else if let exactSnippet { output = exactSnippet.expansion }
@@ -1553,6 +1553,8 @@ struct SheetWriting: Equatable {
             }
         }
     }
+    /// Remote processing as it is set at that moment, asked right before something is sent.
+    var remoteStillAllowed: @Sendable () async -> Bool { { await MainActor.run { self.settings.allowRemoteProcessing } } }
     /// What the engine calls as a recording past a minute is written down, for the percentage the overlay shows.
     private func progressReport(for id: UUID, duration: Double) -> (@Sendable (Double) -> Void)? {
         guard duration > 60 else { return nil }
@@ -1567,14 +1569,14 @@ struct SheetWriting: Equatable {
         // sentences end and joined the way the text was. Short dictations use one call.
         let parts = TextRules.parts(of: text)
         defer { workProgress = nil }
-        let key = Secrets.read("cleanup"), personal = settings.personalInstructions, client = client
+        let key = Secrets.read("cleanup"), personal = settings.personalInstructions, client = client, stillAllowed = remoteStillAllowed
         // A model on this Mac reads one part at a time; a server or a subscription reads three at once.
         guard settings.cleanupProvider != .local, parts.count > 1 else {
             var result = ""
             for (index, part) in parts.enumerated() {
                 try Task.checkCancellation()
                 if parts.count > 1 { workProgress = Double(index) / Double(parts.count) }
-                result += part.joiner + (try await client.edit(text: part.text, style: style, vocabulary: VocabularyMatch.relevant(vocabulary, to: part.text), settings: settings.limitingRemote(to: self.settings), key: key, customStyle: custom, personal: personal, trace: trace))
+                result += part.joiner + (try await client.edit(text: part.text, style: style, vocabulary: VocabularyMatch.relevant(vocabulary, to: part.text), settings: settings.limitingRemote(to: self.settings), key: key, customStyle: custom, personal: personal, stillAllowed: remoteStillAllowed, trace: trace))
             }
             return result
         }
@@ -1587,7 +1589,7 @@ struct SheetWriting: Equatable {
                 group.addTask {
                     // Read again as each part is sent.
                     let sending = await MainActor.run { settings.limitingRemote(to: self.settings) }
-                    return (index, try await client.edit(text: part, style: style, vocabulary: VocabularyMatch.relevant(vocabulary, to: part), settings: sending, key: key, customStyle: custom, personal: personal, trace: trace)) }
+                    return (index, try await client.edit(text: part, style: style, vocabulary: VocabularyMatch.relevant(vocabulary, to: part), settings: sending, key: key, customStyle: custom, personal: personal, stillAllowed: stillAllowed, trace: trace)) }
                 next += 1
             }
             for _ in 0..<3 { start() }
@@ -1816,7 +1818,7 @@ struct SheetWriting: Equatable {
                 let most = RewriteBudget.maxWords(snapshot.cleanupProvider)
                 guard selection.split(whereSeparator: \.isWhitespace).count <= most else { status = "Select at most \(most) words."; outcome = .hint; return }
                 if snapshot.cleanupProvider == .local { try await writer.start() }
-                let output = try await client.edit(text: selection, style: .natural, vocabulary: library.vocabulary, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("cleanup"), instruction: transform.instruction, selection: selection)
+                let output = try await client.edit(text: selection, style: .natural, vocabulary: library.vocabulary, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("cleanup"), instruction: transform.instruction, selection: selection, stillAllowed: remoteStillAllowed)
                 try Task.checkCancellation()
                 latestOriginal = selection; latestText = output
                 let delivery = snapshot.autoInsert ? try await inserter.insert(output, target: target, requireSelection: true, copied: copied, late: { self.pasteTakenLate(id, app: target.appName) }) : "Ready to copy"
@@ -1843,7 +1845,7 @@ struct SheetWriting: Equatable {
             defer { reset() }
             do {
                 if snapshot.cleanupProvider == .local { try await writer.start() }
-                let output = try await client.edit(text: selection, style: .natural, vocabulary: library.vocabulary, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("cleanup"), instruction: transform.instruction, selection: selection)
+                let output = try await client.edit(text: selection, style: .natural, vocabulary: library.vocabulary, settings: snapshot.limitingRemote(to: settings), key: Secrets.read("cleanup"), instruction: transform.instruction, selection: selection, stillAllowed: remoteStillAllowed)
                 try Task.checkCancellation()
                 // Put back only where the selection still is; otherwise it waits as the last dictation, and the clipboard stays yours.
                 if editor.isEditing, editor.selectedText == selection { editor.insert(output); status = editor.delivery; outcome = .delivered }

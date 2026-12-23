@@ -34,7 +34,7 @@ import VerbEngine
                 var settings = Settings(); settings.cleanupProvider = .harness; settings.allowRemoteProcessing = true
                 settings.harnessOptions.provider = provider; settings.harnessOptions.model = args[3]
                 if args.count > 5 { settings.harnessOptions.executable = args[5] }
-                print(try await ModelClient().edit(text: args[4], style: .natural, vocabulary: [], settings: settings, key: "")); return
+                print(try await ModelClient().edit(text: args[4], style: .natural, vocabulary: [], settings: settings, key: "", stillAllowed: { true })); return
             }
             if args.count > 1, args[1] == "evaluate-cleanup" {
                 let cases: [(String, String, [String], [String])] = [
@@ -50,13 +50,13 @@ import VerbEngine
                 for (name, input, required, forbidden) in cases {
                     let start = Date()
                     do {
-                        let output = try await client.edit(text: input, style: .natural, vocabulary: [], settings: Settings(), key: "")
+                        let output = try await client.edit(text: input, style: .natural, vocabulary: [], settings: Settings(), key: "", stillAllowed: { true })
                         let normalized = output.lowercased().replacingOccurrences(of: "2,500", with: "2500").replacingOccurrences(of: "don't", with: "do not").replacingOccurrences(of: "don’t", with: "do not")
                         results.append(["case": name, "input": input, "output": output, "seconds": Date().timeIntervalSince(start), "pass": required.allSatisfy { normalized.contains($0) } && forbidden.allSatisfy { !normalized.contains($0) }])
                     } catch { results.append(["case": name, "error": error.localizedDescription, "pass": false]) }
                 }
                 let start = Date()
-                let translated = try await client.edit(text: "La riunione è domani alle quindici.", style: .natural, vocabulary: [], settings: Settings(), key: "", instruction: "Translate into English.", selection: "La riunione è domani alle quindici.")
+                let translated = try await client.edit(text: "La riunione è domani alle quindici.", style: .natural, vocabulary: [], settings: Settings(), key: "", instruction: "Translate into English.", selection: "La riunione è domani alle quindici.", stillAllowed: { true })
                 results.append(["case": "Selected text translation", "output": translated, "seconds": Date().timeIntervalSince(start), "pass": translated.lowercased().contains("meeting") && translated.lowercased().contains("tomorrow")])
                 let data = try JSONSerialization.data(withJSONObject: results, options: [.prettyPrinted, .sortedKeys]); print(String(data: data, encoding: .utf8)!)
                 if results.contains(where: { $0["pass"] as? Bool != true }) { exit(1) }; return
@@ -64,14 +64,14 @@ import VerbEngine
             if args.count >= 4, args[1] == "verify-endpoint" {
                 var settings = Settings(); settings.speechProvider = .endpoint; settings.speechEndpoint = args[2] + "/transcribe"; settings.speechModel = "test-stt"
                 let client = ModelClient()
-                let result = try await client.transcribe(url: URL(fileURLWithPath: args[3]), settings: settings, key: "verb-test-key", vocabulary: [VocabularyEntry(word: "Mazzarini")])
+                let result = try await client.transcribe(url: URL(fileURLWithPath: args[3]), settings: settings, key: "verb-test-key", vocabulary: [VocabularyEntry(word: "Mazzarini")], stillAllowed: { true })
                 guard result.text == "Ciao test" else { throw VerbError("Unexpected transcription response.") }
                 settings.cleanupProvider = .endpoint; settings.cleanupEndpoint = args[2] + "/chat"; settings.hostedCleanupModel = "test-writer"
-                let edited = try await client.edit(text: "Ciao test", style: .natural, vocabulary: [], settings: settings, key: "verb-test-key")
+                let edited = try await client.edit(text: "Ciao test", style: .natural, vocabulary: [], settings: settings, key: "verb-test-key", stillAllowed: { true })
                 guard edited == "Ciao test." else { throw VerbError("Unexpected chat response.") }
                 for status in [401, 413, 429, 500, 302] {
                     settings.speechEndpoint = args[2] + "/status/\(status)"
-                    do { _ = try await client.transcribe(url: URL(fileURLWithPath: args[3]), settings: settings, key: "verb-test-key", vocabulary: []); throw VerbError("Unexpected success for HTTP \(status)") }
+                    do { _ = try await client.transcribe(url: URL(fileURLWithPath: args[3]), settings: settings, key: "verb-test-key", vocabulary: [], stillAllowed: { true }); throw VerbError("Unexpected success for HTTP \(status)") }
                     catch let error as VerbError { if error.message.hasPrefix("Unexpected success") { throw error } }
                 }
                 print("PASS: multipart audio, bearer auth, model fields, transcription JSON, chat JSON, 401/413/429/500 handling, redirect rejection"); return
@@ -89,13 +89,13 @@ import VerbEngine
                 let request = args[2], started = Date(), first = FirstPiece()
                 if case let intent = Assistant.intent(of: request), intent != .ask(request) { print("action: \(intent)"); return }
                 let answer = try await ModelClient().ask(system: Assistant.systemPrompt(personal: nil, place: nil, style: nil, hasContext: false), user: Assistant.userMessage(request: request, near: nil, screen: nil),
-                                                         settings: Settings(), key: "", partial: { _ in first.note() })
+                                                         settings: Settings(), key: "", stillAllowed: { true }, partial: { _ in first.note() })
                 print(String(format: "first words after %.2f s · whole answer after %.2f s · %d pieces", first.at.map { $0.timeIntervalSince(started) } ?? 0, Date().timeIntervalSince(started), first.count))
                 print(answer); return
             }
             if args[1] == "cleanup" {
                 let settings = Settings()
-                print(try await ModelClient().edit(text: args[2], style: .natural, vocabulary: [], settings: settings, key: "")); return
+                print(try await ModelClient().edit(text: args[2], style: .natural, vocabulary: [], settings: settings, key: "", stillAllowed: { true })); return
             }
             let engine = LocalSpeech(root: URL(fileURLWithPath: args[2]))
             let variant = args[1] == "install" ? (args.count > 3 ? args[3] : Settings().localModel) : (args.count > 5 ? args[5] : Settings().localModel)

@@ -172,7 +172,7 @@ extension AppModel {
         // A draft whose selection came late waits in the box, as one with any unsure selection does.
         var draft: String?
         if delivery.atCursor, let target {
-            let text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), trace: RunLog.tracer(record.id))
+            let text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), stillAllowed: remoteStillAllowed, trace: RunLog.tracer(record.id))
             RunLog.mark(record.id, "writing model end", "answered")
             try Task.checkCancellation()
             // An app's late copy, or a watch you stopped, leaves it possible that something was selected. Waited
@@ -203,7 +203,7 @@ extension AppModel {
         let text: String
         if let draft { text = draft }
         else {
-            text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), search: search, trace: RunLog.tracer(record.id), partial: { [weak self] so in
+            text = try await client.ask(system: system, user: user, settings: snapshot.limitingRemote(to: self.settings), key: Secrets.read("cleanup"), search: search, stillAllowed: remoteStillAllowed, trace: RunLog.tracer(record.id), partial: { [weak self] so in
                 Task { @MainActor in if let self, self.answer?.id == card { self.answer?.text = so } }
             })
             RunLog.mark(record.id, "writing model end", "answered")

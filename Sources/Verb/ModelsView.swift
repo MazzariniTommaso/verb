@@ -322,7 +322,7 @@ extension AppModel {
         Task {
             let start = Date()
             do {
-                let result = try await client.edit(text: sample, style: .natural, vocabulary: [], settings: snapshot, key: Secrets.read("cleanup"))
+                let result = try await client.edit(text: sample, style: .natural, vocabulary: [], settings: snapshot, key: Secrets.read("cleanup"), stillAllowed: remoteStillAllowed)
                 endpointTrials["writing"] = EndpointTrial(passed: true, text: Date().timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)).locale(lang.locale)) + " s · " + result)
             } catch { endpointTrials["writing"] = EndpointTrial(passed: false, text: error.localizedDescription) }
         }
@@ -337,7 +337,7 @@ extension AppModel {
             defer { try? FileManager.default.removeItem(at: url) }
             do {
                 try await SpeechSample.write(italian ? "Ci vediamo domani alle tre." : "See you tomorrow at three.", language: italian ? "it-IT" : "en-GB", to: url)
-                let result = try await client.transcribe(url: url, settings: snapshot, key: Secrets.read("speech"), vocabulary: [])
+                let result = try await client.transcribe(url: url, settings: snapshot, key: Secrets.read("speech"), vocabulary: [], stillAllowed: remoteStillAllowed)
                 endpointTrials["speech"] = EndpointTrial(passed: true, text: Date().timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)).locale(lang.locale)) + " s · " + "“" + result.text + "”")
             } catch { endpointTrials["speech"] = EndpointTrial(passed: false, text: error.localizedDescription) }
         }

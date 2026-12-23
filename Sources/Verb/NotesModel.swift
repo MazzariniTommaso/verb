@@ -375,13 +375,13 @@ extension AppModel {
         let parts = settings.cleanupProvider == .local ? MeetingNotes.parts(transcript, words: 2500) : [transcript]
         var notes: [String] = []
         for part in parts {
-            notes.append(try await client.edit(text: part, style: .natural, vocabulary: library.vocabulary, settings: settings, key: Secrets.read("cleanup"), instruction: instruction, selection: part))
+            notes.append(try await client.edit(text: part, style: .natural, vocabulary: library.vocabulary, settings: settings, key: Secrets.read("cleanup"), instruction: instruction, selection: part, stillAllowed: remoteStillAllowed))
         }
         guard notes.count > 1 else { return notes.first ?? "" }
         let joined = notes.joined(separator: "\n\n")
         let combine = italian ? "Queste sono le note di parti successive della stessa riunione. Uniscile in un’unica nota con le stesse sezioni, senza ripetizioni. Scrivi in italiano."
                               : "These are the notes of successive parts of one meeting. Merge them into one note with the same sections, without repetition. Write in English."
-        return try await client.edit(text: joined, style: .natural, vocabulary: library.vocabulary, settings: settings, key: Secrets.read("cleanup"), instruction: combine, selection: joined)
+        return try await client.edit(text: joined, style: .natural, vocabulary: library.vocabulary, settings: settings, key: Secrets.read("cleanup"), instruction: combine, selection: joined, stillAllowed: remoteStillAllowed)
     }
 }
 

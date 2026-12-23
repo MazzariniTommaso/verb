@@ -25,7 +25,7 @@ final class EndpointTests: XCTestCase {
     private func edit(_ path: String, model: String, remote: Bool = false) async throws -> String {
         var settings = Settings(); settings.cleanupProvider = .endpoint; settings.cleanupEndpoint = base + path
         settings.hostedCleanupModel = model; settings.allowRemoteProcessing = remote
-        return try await ModelClient().edit(text: "Ciao test.", style: .natural, vocabulary: [], settings: settings, key: "")
+        return try await ModelClient().edit(text: "Ciao test.", style: .natural, vocabulary: [], settings: settings, key: "", stillAllowed: { true })
     }
     func testReasoningModelRetriesWithoutSamplingParameters() async throws {
         let result = try await edit("/reasoning/v1/chat/completions", model: "gpt-5-mini")
@@ -52,7 +52,7 @@ final class EndpointTests: XCTestCase {
     func testAnswersStreamInPieces() async throws {
         var settings = Settings(); settings.cleanupProvider = .endpoint; settings.cleanupEndpoint = base + "/v1/chat/completions"; settings.hostedCleanupModel = "gpt-4o-mini"
         let pieces = Pieces()
-        let answer = try await ModelClient().ask(system: "Answer.", user: Assistant.userMessage(request: "Ciao, come stai?", near: nil, screen: nil), settings: settings, key: "", partial: { pieces.note($0) })
+        let answer = try await ModelClient().ask(system: "Answer.", user: Assistant.userMessage(request: "Ciao, come stai?", near: nil, screen: nil), settings: settings, key: "", stillAllowed: { true }, partial: { pieces.note($0) })
         XCTAssertEqual(answer, "Ciao, come stai?")
         XCTAssertEqual(pieces.all.last, "Ciao, come stai?")
         XCTAssertGreaterThanOrEqual(pieces.all.count, 2, "The card fills as the answer comes")
@@ -60,7 +60,7 @@ final class EndpointTests: XCTestCase {
     }
     func testAReasoningModelAnswersWithoutStreaming() async throws {
         var settings = Settings(); settings.cleanupProvider = .endpoint; settings.cleanupEndpoint = base + "/reasoning/v1/chat/completions"; settings.hostedCleanupModel = "gpt-5-mini"
-        let answer = try await ModelClient().ask(system: "Answer.", user: Assistant.userMessage(request: "Sì.", near: nil, screen: nil), settings: settings, key: "")
+        let answer = try await ModelClient().ask(system: "Answer.", user: Assistant.userMessage(request: "Sì.", near: nil, screen: nil), settings: settings, key: "", stillAllowed: { true })
         XCTAssertEqual(answer, "Sì.")
         XCTAssertEqual(try requests().count, 2)
     }
@@ -146,5 +146,13 @@ final class UploadTests: XCTestCase {
             _ = try await ModelClient().transcribe(url: aiff, settings: settings, key: "", vocabulary: [], stillAllowed: { false })
             XCTFail("nothing may be sent")
         } catch { XCTAssertTrue(error.localizedDescription.hasPrefix("Remote processing is off."), error.localizedDescription) }
+    }
+    func testRemoteProcessingTurnedOffBeforeASendStopsTheWritingServerToo() async throws {
+        var settings = Settings(); settings.cleanupProvider = .endpoint; settings.allowRemoteProcessing = true
+        settings.cleanupEndpoint = "https://writer.invalid/v1/chat/completions"; settings.hostedCleanupModel = "model"
+        do { _ = try await ModelClient().edit(text: "Ciao test.", style: .natural, vocabulary: [], settings: settings, key: "", stillAllowed: { false }); XCTFail("nothing may be sent") }
+        catch { XCTAssertTrue(error.localizedDescription.hasPrefix("Remote processing is off."), error.localizedDescription) }
+        do { _ = try await ModelClient().ask(system: "Answer.", user: "Ciao?", settings: settings, key: "", stillAllowed: { false }); XCTFail("nothing may be sent") }
+        catch { XCTAssertTrue(error.localizedDescription.hasPrefix("Remote processing is off."), error.localizedDescription) }
     }
 }
