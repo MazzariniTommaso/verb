@@ -1001,7 +1001,9 @@ struct SheetWriting: Equatable {
                 resetRecording(); return
             }
             let audioName = id.uuidString + ".wav"
-            let record = DictationRecord(id: id, appName: target?.appName ?? "Verb", bundleID: target?.bundleID ?? "", language: settings.language.rawValue, engine: settings.speechProvider == .onDevice ? settings.localModel : settings.speechModel, mode: mode, audioName: audioName, startedByVoice: byVoice && withPhrase ? true : nil)
+            var record = DictationRecord(id: id, appName: target?.appName ?? "Verb", bundleID: target?.bundleID ?? "", language: settings.language.rawValue, engine: settings.speechProvider == .onDevice ? settings.localModel : settings.speechModel, mode: mode, audioName: audioName, startedByVoice: byVoice && withPhrase ? true : nil)
+            // Noted before the first save: an entry left by a crash must not be retried without its selection.
+            record.noteSelection(target?.selection)
             do {
                 activeRecord = record
                 if settings.retention != .none { try store.save(record) }
@@ -1121,6 +1123,7 @@ struct SheetWriting: Equatable {
         if let id = activeRecord?.id { RunLog.failed(id, phase: "ending the recording", error: error) }
         _ = recorder.stop()
         if var record = activeRecord {
+            record.noteSelection(activeTarget?.selection)
             record.status = .failed; record.error = error.localizedDescription
             do { try finalizeStorage(&record, settings: sessionSettings ?? settings) } catch { notify(error.localizedDescription) }
         }
