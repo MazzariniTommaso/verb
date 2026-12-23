@@ -175,7 +175,7 @@ struct CapsuleOverlay: View {
             VoiceDotsView(meter: meter, color: Palette.textPrimary)
             if open { Spacer(minLength: 0) }
             if let countdown { CountdownRing(seconds: countdown) }
-            else { Text(durationLabel(model.elapsed)).font(Typeface.text(TypeSize.body)).monospacedDigit().foregroundStyle(model.lastMinute ? Palette.warning : Palette.textPrimary) }
+            else { Text(model.recordingClock).font(Typeface.text(TypeSize.body)).monospacedDigit().foregroundStyle(model.lastMinute ? Palette.warning : Palette.textPrimary) }
             if open || stopShown { OverlayControl(kind: .stop, label: t("Finish. Esc cancels.", "Termina. Esc annulla.")) { model.finish() } }
         }
         .padding(.leading, 14).padding(.trailing, open || stopShown ? 7 : 14)

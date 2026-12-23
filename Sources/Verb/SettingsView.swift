@@ -136,6 +136,12 @@ struct SettingsView: View {
                  "\(t.engine(speech.id)) non conosce la lingua \(model.settings.language.title(t).lowercased(with: t.locale)). Scegli un’altra lingua o un altro modello in Modelli.")
     }
 
+    /// The keys that start a hands-free dictation, as they are set now; nil when none are.
+    private var handsFreeStart: String? {
+        let keys = model.settings.keyOptions
+        return keys.dictation.map { t.keys($0) + " + " + t.keys("Space") } ?? keys.handsFree.map { t.keys($0) }
+    }
+
     private var dictation: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingRow(title: t("Spoken language", "Lingua parlata"), detail: languageWarning) {
@@ -149,12 +155,12 @@ struct SettingsView: View {
                 .help(t("What you had copied stays on the clipboard. The paste and copy keys reach the last dictation.", "Ciò che avevi copiato resta negli appunti. I tasti incolla e copia arrivano all’ultima dettatura."))
             Hairline()
             SwitchRow(title: t("Show the words as you speak", "Mostra le parole mentre parli"),
-                      detail: t("A card above the overlay shows the text as it forms.", "Una scheda sopra la capsula mostra il testo man mano."),
+                      detail: t("The words appear in the overlay as you speak.", "Le parole compaiono nella capsula mentre parli."),
                       isOn: $model.settings.livePreview)
                 .disabled(!model.speechInstalled)
                 .help(t("The lighter part is still being heard. The text that goes in comes from the whole recording.", "La parte più chiara si sta ancora formando. Il testo inserito viene dall’intera registrazione."))
             Hairline()
-            SettingRow(title: t("Finish hands-free on silence", "Chiudi a mani libere col silenzio"), detail: t("A dictation started with fn + Space ends after this much quiet.", "Una dettatura avviata con fn + Spazio finisce dopo questo silenzio.")) {
+            SettingRow(title: t("Finish hands-free on silence", "Chiudi a mani libere col silenzio"), detail: handsFreeStart.map { t("A dictation started with \($0) ends after this much quiet.", "Una dettatura avviata con \($0) finisce dopo questo silenzio.") } ?? t("A hands-free dictation ends after this much quiet.", "Una dettatura a mani libere finisce dopo questo silenzio.")) {
                 VerbPicker(title: t("Finish hands-free on silence", "Chiudi a mani libere col silenzio"), selection: $model.settings.handsFreeSilence,
                            options: [(0, t("Never", "Mai")), (5, "5 s"), (10, "10 s"), (20, "20 s"), (30, "30 s")])
                     .frame(width: 120)

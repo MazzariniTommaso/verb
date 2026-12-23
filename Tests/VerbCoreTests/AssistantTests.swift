@@ -350,7 +350,8 @@ final class MeetingWatchTests: XCTestCase {
         XCTAssertNil(MeetingStart.refusal(meeting: .idle, speechOnThisMac: true, speechInstalled: true))
         XCTAssertEqual(MeetingStart.refusal(meeting: .recording, speechOnThisMac: true, speechInstalled: true), "A meeting is already being recorded.")
         XCTAssertEqual(MeetingStart.refusal(meeting: .writing, speechOnThisMac: true, speechInstalled: true), "The last meeting is still being written. Try again when it’s done.")
-        XCTAssertEqual(MeetingStart.refusal(meeting: .idle, speechOnThisMac: false, speechInstalled: true), MeetingStart.needsSpeech)
+        XCTAssertEqual(MeetingStart.refusal(meeting: .idle, speechOnThisMac: false, speechInstalled: true), MeetingStart.needsLocalSpeech, "with speech on a server, nothing is missing to download")
+        XCTAssertEqual(MeetingStart.refusal(meeting: .idle, speechOnThisMac: false, speechInstalled: false), MeetingStart.needsLocalSpeech)
         XCTAssertEqual(MeetingStart.refusal(meeting: .idle, speechOnThisMac: true, speechInstalled: false), MeetingStart.needsSpeech)
     }
 

@@ -310,11 +310,8 @@ extension AppModel {
             return (t("Recording a meeting", "Riunione in registrazione") + " · " + clock(Date().timeIntervalSince(started)), t("Stop it here to write the notes", "Terminala da qui per scrivere le note"), false)
         }
         let setup = t("Setup not finished", "Configurazione da finire")
-        if runsServices, !accessibilityGranted { return (t("Keys off", "Tasti disattivati"), t("Allow Accessibility to use Verb’s keys", "Consenti l’Accessibilità per usare i tasti di Verb"), true) }
-        if let app = keysBlockedBy {
-            let name = app.isEmpty ? t("Another app", "Un’altra app") : app
-            return (t("Keys blocked", "Tasti bloccati"), t("\(name) has secure input on", "\(name) ha l’input sicuro attivo"), true)
-        }
+        if runsServices, !accessibilityGranted { return (t("Keys off", "Tasti spenti"), t("Allow Accessibility to use Verb’s keys", "Consenti l’Accessibilità per usare i tasti di Verb"), true) }
+        if keysBlockedBy != nil { return (t("Keys blocked", "Tasti bloccati"), blockedSentence(.secureInput, t), true) }
         if !microphoneGranted { return (setup, t("Allow the microphone to dictate", "Consenti il microfono per dettare"), true) }
         if settings.speechProvider != .endpoint, !speechInstalled { return (setup, t("Download the speech model in Models", "Scarica il modello vocale in Modelli"), true) }
         return (voiceListening ? t("Listening", "In ascolto") : t("Ready", "Pronto"), startHint(t), false)
@@ -325,10 +322,10 @@ extension AppModel {
         return " · " + workProgress.formatted(.percent.precision(.fractionLength(0)).locale(t.locale))
     }
     /// The recording is in its last minute: it ends by itself at the limit.
-    var lastMinute: Bool {
-        let limit = startedByVoice ? min(longestDictation, AppModel.longestVoiceDictation) : longestDictation
-        return phase == .recording && elapsed >= limit - 60
-    }
+    private var recordingLimit: Double { startedByVoice ? min(longestDictation, AppModel.longestVoiceDictation) : longestDictation }
+    var lastMinute: Bool { phase == .recording && RecordingTime.isLastMinute(elapsed: elapsed, limit: recordingLimit) }
+    /// The overlay's clock: in the last minute, the time left.
+    var recordingClock: String { RecordingTime.label(elapsed: elapsed, limit: recordingLimit) }
     /// Minutes and seconds, or hours too, as a running clock shows them.
     private func clock(_ seconds: Double) -> String {
         let total = max(0, Int(seconds)), hours = total / 3600, minutes = total / 60 % 60, rest = total % 60

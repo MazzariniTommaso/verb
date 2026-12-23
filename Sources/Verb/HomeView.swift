@@ -238,7 +238,7 @@ private struct FirstSteps: View {
                 Hairline()
                 step(2, next, t("Speech model", "Modello vocale"), t("Recognition in Italian, English and many other languages, on this Mac.", "Riconoscimento in italiano, inglese e molte altre lingue, su questo Mac."), done: done[2], action: t("Open Models", "Apri Modelli")) { model.page = .models }
                 Hairline()
-                step(3, next, t("Writing model · optional", "Modello di scrittura · facoltativo"), t("Removes fillers and resolves spoken corrections. Without it, Verb’s own rules tidy each dictation.", "Toglie gli intercalari e risolve le correzioni dette a voce. Senza, ci pensano le regole di Verb."), done: done[3], action: t("Open Models", "Apri Modelli")) { model.page = .models }
+                step(3, next, t("Writing model · optional", "Modello di scrittura · facoltativo"), t("Resolves what you correct out loud and runs voice edits. Without it, Verb’s own rules take out fillers and repeats.", "Risolve le correzioni dette a voce e fa le modifiche a voce. Senza, le regole di Verb tolgono intercalari e ripetizioni."), done: done[3], action: t("Open Models", "Apri Modelli")) { model.page = .models }
             }
             .padding(.top, Space.md)
         }

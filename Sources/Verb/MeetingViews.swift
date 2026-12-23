@@ -73,7 +73,7 @@ struct MeetingNotesField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
-                Text(t("Notes of kind", "Note di tipo")).font(Typeface.text(TypeSize.footnote)).foregroundStyle(Palette.textSecondary)
+                Text(t("Kind of notes", "Tipo di note")).font(Typeface.text(TypeSize.footnote)).foregroundStyle(Palette.textSecondary)
                 VerbPicker(title: t("Kind of notes", "Tipo di note"), selection: Binding(get: { model.meetingKind }, set: { model.setMeetingKind($0) }), options: model.meetingKinds(t).map { ($0.id, $0.name) })
                     .frame(width: 200)
                 Spacer()

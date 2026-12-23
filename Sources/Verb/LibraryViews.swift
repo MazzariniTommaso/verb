@@ -76,7 +76,7 @@ struct WordEditor: View {
                     } : nil) {
             VerbField(label: t("Preferred spelling", "Grafia preferita"), text: $word)
             VerbField(label: t("Often heard as (optional)", "Spesso sentita come (facoltativo)"), text: $heardAs)
-            Text(t("The spelling guides recognition. A correction replaces whole words and phrases with your spelling.", "La grafia guida il riconoscimento. Una correzione sostituisce parole e frasi intere con la tua grafia."))
+            Text(t("Verb corrects sound-alikes to your spelling. A correction replaces whole words and phrases.", "Verb corregge con la tua grafia le parole che suonano uguali. Una correzione sostituisce parole e frasi intere."))
                 .font(Typeface.text(TypeSize.footnote)).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true).measure()
         }
         .onAppear { word = entry.word; heardAs = entry.heardAs }

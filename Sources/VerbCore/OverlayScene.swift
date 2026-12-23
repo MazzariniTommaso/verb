@@ -165,6 +165,17 @@ public enum VoiceDots {
     }
 }
 
+/// The clock of a recording: the time it has run, and in its last minute the time it has left,
+/// so the end is said in figures as well as in colour.
+public enum RecordingTime {
+    public static func isLastMinute(elapsed: Double, limit: Double) -> Bool { elapsed >= limit - 60 }
+    public static func label(elapsed: Double, limit: Double) -> String {
+        let last = isLastMinute(elapsed: elapsed, limit: limit)
+        let seconds = last ? max(0, Int((limit - elapsed).rounded(.up))) : max(0, Int(elapsed))
+        return (last ? "−" : "") + String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
 /// How much an event asks of you, from L0 to L4. The level alone decides how long the overlay
 /// keeps it, whether a pointer over it holds it and whether it is kept in Activity, so no event
 /// picks its own timing.

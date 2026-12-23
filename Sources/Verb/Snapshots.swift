@@ -261,6 +261,7 @@ import VerbEngine
         return [
             // The capsule: recording, a voice edit, writing, the next dictation said while the last is written, the last seconds of silence.
             OverlayState(name: "recording", size: OverlayState.closed, apply: recording),
+            OverlayState(name: "recording-last-minute", size: OverlayState.closed, apply: { recording(); model.elapsed = model.longestDictation - 30 }),
             OverlayState(name: "edit", size: OverlayState.closed, apply: { recording(); model.previewMode = .command }),
             OverlayState(name: "writing", size: OverlayState.closed, apply: { model.phase = .polishing; model.outcome = .none }),
             OverlayState(name: "queue", size: OverlayState.closed, apply: { recording(); model.behindPreview = true }),

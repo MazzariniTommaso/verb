@@ -227,7 +227,7 @@ extension AppModel {
     /// A meeting that couldn't be written down, tried again now.
     func retryMeeting(_ folder: URL) {
         guard meeting == .idle, let journal = MeetingJournal.load(from: folder) else { return }
-        guard speechInstalled, settings.speechProvider == .onDevice else { notify("Meeting notes need the speech model on this Mac. Download it in Models."); return }
+        if let reason = MeetingStart.refusal(meeting: .idle, speechOnThisMac: settings.speechProvider == .onDevice, speechInstalled: speechInstalled) { notify(reason); return }
         Task { await writeDown(folder, journal: journal) }
     }
     /// A meeting that couldn't be written down, and its recordings, gone for good.

@@ -88,7 +88,7 @@ extension AppModel {
         case .blocked(let reason): return blockedSentence(reason, t)
         case .wordOffer:
             guard let entry = pendingSuggestion else { return "" }
-            return t("Add “\(entry.word)” to the dictionary?", "Aggiungo «\(entry.word)» al dizionario?")
+            return t("Add “\(entry.word)” to the dictionary?", "Aggiungo “\(entry.word)” al dizionario?")
         case .nothingHeard:
             if startedByVoice { let name = settings.voiceOptions.spokenName; return t("No speech heard. Say “Hey \(name)”, then speak.", "Nessuna voce sentita. Di’ “Ehi \(name)”, poi parla.") }
             return t("No speech heard", "Nessuna voce sentita")
@@ -318,7 +318,7 @@ struct TrailContent: View {
         case .none: EmptyView()
         case .stop:
             HStack(spacing: Space.sm) {
-                Text(durationLabel(model.elapsed)).font(Typeface.text(TypeSize.body)).monospacedDigit().foregroundStyle(model.lastMinute ? Palette.warning : ink.primary)
+                Text(model.recordingClock).font(Typeface.text(TypeSize.body)).monospacedDigit().foregroundStyle(model.lastMinute ? Palette.warning : ink.primary)
                 OverlayControl(kind: .stop, label: t("Finish. Esc cancels.", "Termina. Esc annulla.")) { model.finish() }
             }
         case .time:

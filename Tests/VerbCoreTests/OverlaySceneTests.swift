@@ -162,4 +162,13 @@ final class BlockedSceneTests: XCTestCase {
         XCTAssertEqual(scene { $0.message = .blocked(.microphone); $0.activity = .recording }, OverlayScene(lead: .recording, trail: .stop))
         XCTAssertEqual(scene { $0.message = .blocked(.accessibility); $0.activity = .working }, OverlayScene(lead: .working))
     }
+
+    func testTheLastMinuteOfARecordingShowsTheTimeLeft() {
+        XCTAssertEqual(RecordingTime.label(elapsed: 5.9, limit: 1200), "0:05")
+        XCTAssertEqual(RecordingTime.label(elapsed: 1139, limit: 1200), "18:59")
+        XCTAssertEqual(RecordingTime.label(elapsed: 1140, limit: 1200), "−1:00")
+        XCTAssertEqual(RecordingTime.label(elapsed: 1141.5, limit: 1200), "−0:59")
+        XCTAssertEqual(RecordingTime.label(elapsed: 1201, limit: 1200), "−0:00")
+        XCTAssertFalse(RecordingTime.isLastMinute(elapsed: 1139, limit: 1200))
+    }
 }

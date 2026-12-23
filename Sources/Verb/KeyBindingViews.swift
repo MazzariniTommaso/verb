@@ -9,7 +9,7 @@ extension KeyTarget {
         case .ask: return t("Ask or do", "Chiedi o fai")
         case .copyLast: return t("Copy the last dictation", "Copia l’ultima dettatura")
         case .pasteLast: return t("Paste the last dictation", "Incolla l’ultima dettatura")
-        case .undoLast: return t("Undo the last paste", "Annulla l’ultima incolla")
+        case .undoLast: return t("Undo the last paste", "Togli l’ultimo testo incollato")
         case .notepad: return t("Notepad", "Blocco note")
         case .handsFree: return t("Hands-free with one press", "Mani libere con una pressione")
         case .transform(let id): return transforms.first { $0.id == id }?.name ?? t("Transform", "Trasformazione")

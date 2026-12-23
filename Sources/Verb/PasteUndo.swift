@@ -101,7 +101,7 @@ extension AppModel {
         _ = setRange(CFRange(location: start + restored, length: 0), of: element)
         lastPaste = nil
         status = "Paste undone"; outcome = .none
-        Announcer.say(lang("Paste undone", "Incolla annullata"))
+        Announcer.say(lang("Paste undone", "Testo tolto"))
     }
 
     private func setRange(_ range: CFRange, of element: AXUIElement) -> Bool {

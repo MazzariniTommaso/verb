@@ -168,7 +168,7 @@ private struct HistoryRow: View {
                     Text([t.message(record.appName), record.createdAt.formatted(.dateTime.hour().minute().locale(t.locale)), t.count(record.wordCount, "word", "words", "parola", "parole"), t.duration(record.duration)].joined(separator: " · "))
                         .font(Typeface.text(TypeSize.caption)).foregroundStyle(Palette.textSecondary).lineLimit(1)
                     Spacer(minLength: Space.sm)
-                    if needsRecovery && hasAudio && record.offersRetry { StatusLabel(text: t("Recover recording", "Recupera la registrazione"), symbol: "arrow.clockwise", tone: .warning) }
+                    if needsRecovery && hasAudio && record.offersRetry { StatusLabel(text: t("Retry", "Riprova"), symbol: "arrow.clockwise", tone: .warning) }
                     else if needsRecovery { StatusLabel(text: t("Not finished", "Non completata"), symbol: "exclamationmark.triangle", tone: .warning) }
                     else if !record.delivery.isEmpty, Outcome.of(delivery: record.delivery) != .delivered { Text(t.outcome(record.delivery)).font(Typeface.text(TypeSize.caption)).foregroundStyle(Palette.textTertiary).lineLimit(1) }
                 }

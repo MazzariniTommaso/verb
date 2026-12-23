@@ -125,12 +125,13 @@ public struct MeetingWatch: Sendable {
 /// Whether a meeting can start being recorded.
 public enum MeetingStart {
     public static let needsSpeech = "Meeting notes need the speech model on this Mac. Download it in Models."
+    public static let needsLocalSpeech = "Meeting notes are written on this Mac only. In Models, set speech recognition to this Mac."
     /// Why it can't, in one sentence; nil when it can.
     public static func refusal(meeting: OverlayFacts.Meeting, speechOnThisMac: Bool, speechInstalled: Bool) -> String? {
         switch meeting {
         case .recording: "A meeting is already being recorded."
         case .writing: "The last meeting is still being written. Try again when it’s done."
-        case .idle: speechOnThisMac && speechInstalled ? nil : needsSpeech
+        case .idle: !speechOnThisMac ? needsLocalSpeech : speechInstalled ? nil : needsSpeech
         }
     }
 }
