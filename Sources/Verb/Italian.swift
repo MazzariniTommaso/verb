@@ -233,6 +233,7 @@ enum Italian {
         "Could not convert the recording.": "Impossibile convertire la registrazione.",
         "Could not download the writing model.": "Impossibile scaricare il modello di scrittura.",
         "The CLI refused the request.": "La CLI ha rifiutato la richiesta.",
+        "The writing model took too long to answer.": "Il modello di scrittura ha impiegato troppo a rispondere.",
         "No writing model is chosen": "Nessun modello di scrittura scelto",
         "Ollama isn’t installed": "Ollama non è installato",
         "The writing model isn’t downloaded": "Il modello di scrittura non è scaricato",

@@ -134,6 +134,12 @@ final class FieldTests: XCTestCase {
         XCTAssertLessThan(CleanupProvider.local.deadline(words: 40), CleanupProvider.endpoint.deadline(words: 40))
         XCTAssertLessThan(CleanupProvider.endpoint.deadline(words: 40), CleanupProvider.harness.deadline(words: 40), "a CLI takes longest")
         XCTAssertGreaterThan(CleanupProvider.local.deadline(words: 600), CleanupProvider.local.deadline(words: 40), "longer dictations get longer")
+        // Every writer call has one end: longer than a clean-up's, and for a search longer than the CLI's own.
+        for provider in [CleanupProvider.local, .endpoint, .harness] {
+            XCTAssertGreaterThan(provider.writerDeadline(words: 40), provider.deadline(words: 40))
+            XCTAssertGreaterThan(provider.writerDeadline(words: 3000), provider.writerDeadline(words: 40))
+        }
+        XCTAssertGreaterThan(CleanupProvider.harness.writerDeadline(words: 40, search: true), 180)
         var settings = Settings(), other = settings
         other.cleanupModel = "gemma3:4b"
         XCTAssertNotEqual(settings.writerIdentity, other.writerIdentity, "another model ends a rest")

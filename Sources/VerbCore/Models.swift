@@ -20,6 +20,16 @@ public enum CleanupProvider: String, Codable, CaseIterable, Identifiable, Sendab
         case .off: return 0
         }
     }
+    /// The most any one writer call may take, whatever asks it, so nothing waits on a writer that
+    /// hangs. Clean-up gives up sooner (`deadline`); a long selection or a search needs this long.
+    public func writerDeadline(words: Int, search: Bool = false) -> Double {
+        switch self {
+        case .local: 120 + Double(words) * 0.1
+        case .endpoint: 90 + Double(words) * 0.05
+        case .harness: (search ? 200 : 120) + Double(words) * 0.1
+        case .off: 0
+        }
+    }
     public var title: String { switch self { case .local: return "Local · Ollama"; case .harness: return "My subscriptions · CLI"; case .endpoint: return "Hosted / custom server"; case .off: return "No AI cleanup" } }
 }
 /// How much text one voice edit or transform takes, and the room the writing model is given for

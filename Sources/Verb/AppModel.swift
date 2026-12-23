@@ -621,7 +621,7 @@ struct SheetWriting: Equatable {
         // Escape is Verb's only while you speak and while a dictation is written in front of you:
         // otherwise it stays with the app, as in Vim or a dialog.
         hotkeys.isRecording = { [weak self] in guard let self else { return false }; return self.phase == .recording || self.phase == .authorizing }
-        hotkeys.isWriting = { [weak self] in guard let self else { return false }; return self.runningRecordID != nil && (self.phase == .transcribing || self.phase == .polishing) }
+        hotkeys.isWriting = { [weak self] in guard let self else { return false }; return (self.runningRecordID != nil || self.rewrite != nil) && (self.phase == .transcribing || self.phase == .polishing) }
         hotkeys.onClash = { [weak self] message in self?.notify(message) }
         hotkeys.onLoneModifiers = { [weak self] modifiers, held in self?.lonePress(modifiers, held: held) }
         hotkeys.onTypedLong = { [weak self] count in self?.typedLong(count) }

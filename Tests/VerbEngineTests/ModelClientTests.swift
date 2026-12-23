@@ -124,4 +124,17 @@ final class UploadTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ModelClient.work.configuration.timeoutIntervalForRequest, 300)
         XCTAssertGreaterThanOrEqual(ModelClient.download.configuration.timeoutIntervalForResource, 6 * 3600)
     }
+
+    func testAWriterThatNeverAnswersIsGivenUpAndCancelReachesIt() async throws {
+        let never: @Sendable () async throws -> String = { try await Task.sleep(nanoseconds: 60_000_000_000); return "late" }
+        let start = Date()
+        do { _ = try await ModelClient.within(0.1, never); XCTFail("must give up") }
+        catch { XCTAssertEqual(error.localizedDescription, "The writing model took too long to answer."); XCTAssertFalse(error is CancellationError) }
+        let call = Task { try await ModelClient.within(30, never) }
+        try await Task.sleep(nanoseconds: 50_000_000); call.cancel()
+        do { _ = try await call.value; XCTFail("cancelled") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        let answer = try await ModelClient.within(5) { "ciao" }
+        XCTAssertEqual(answer, "ciao")
+    }
 }

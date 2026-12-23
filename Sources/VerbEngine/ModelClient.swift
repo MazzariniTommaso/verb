@@ -113,8 +113,27 @@ public final class ModelClient: @unchecked Sendable {
             return destination
         } catch { try? FileManager.default.removeItem(at: destination); throw error }
     }
+    /// Runs a writer call for `seconds` at most: past that it is cancelled and fails. A cancel from
+    /// outside, as Escape, reaches it too.
+    static func within<T: Sendable>(_ seconds: Double, _ call: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await call() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                throw VerbError("The writing model took too long to answer.")
+            }
+            defer { group.cancelAll() }
+            return try await group.next()!
+        }
+    }
     /// `personal` is what the user wrote about themselves, which shapes names, tone and signatures.
     public func edit(text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, key: String, instruction: String? = nil, selection: String? = nil, customStyle: String? = nil, personal: String? = nil, trace: (@Sendable (String) -> Void)? = nil) async throws -> String {
+        let words = (selection ?? text).split(whereSeparator: \.isWhitespace).count
+        return try await Self.within(settings.cleanupProvider.writerDeadline(words: words)) {
+            try await self.edited(text: text, style: style, vocabulary: vocabulary, settings: settings, key: key, instruction: instruction, selection: selection, customStyle: customStyle, personal: personal, trace: trace)
+        }
+    }
+    private func edited(text: String, style: WritingStyle, vocabulary: [VocabularyEntry], settings: Settings, key: String, instruction: String?, selection: String?, customStyle: String?, personal: String?, trace: (@Sendable (String) -> Void)?) async throws -> String {
         guard settings.cleanupProvider != .off else { throw VerbError("Enable a writing model in Models to use voice editing.") }
         let system: String
         if instruction != nil {
@@ -171,6 +190,12 @@ public final class ModelClient: @unchecked Sendable {
     /// subscription CLI answers at once, at the end.
     /// `search` is for the answer to a request: Claude Code may then search the web.
     public func ask(system: String, user: String, settings: Settings, key: String, search: Bool = false, trace: (@Sendable (String) -> Void)? = nil, partial: (@Sendable (String) -> Void)? = nil) async throws -> String {
+        let words = user.split(whereSeparator: \.isWhitespace).count
+        return try await Self.within(settings.cleanupProvider.writerDeadline(words: words, search: search)) {
+            try await self.answered(system: system, user: user, settings: settings, key: key, search: search, trace: trace, partial: partial)
+        }
+    }
+    private func answered(system: String, user: String, settings: Settings, key: String, search: Bool, trace: (@Sendable (String) -> Void)?, partial: (@Sendable (String) -> Void)?) async throws -> String {
         guard settings.cleanupProvider != .off else { throw VerbError("Choose a writing model in Models to ask Verb.") }
         if settings.cleanupProvider == .harness {
             let answer = try await HarnessClient().edit(system: system, user: user, settings: settings, search: search, trace: trace)
