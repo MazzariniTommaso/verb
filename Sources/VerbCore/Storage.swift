@@ -208,6 +208,52 @@ public final class HistoryStore {
     }
 }
 
+/// With history off nothing is written down, yet words are never lost: a dictation whose
+/// recording couldn't be transcribed stays in memory with it, for Retry, until a dictation said
+/// after the failure goes through, or until Verb quits.
+public struct UnkeptFailures: Sendable {
+    private var held: [(record: DictationRecord, failed: Date)] = []
+    public init() {}
+    /// Whether this entry, as it ended, waits here rather than in History.
+    public func keeps(_ record: DictationRecord, retention: Retention) -> Bool {
+        guard retention == .none, record.rawText.isEmpty, record.audioName != nil, record.offersRetry else { return false }
+        // A retry of it that was given up on leaves it as failed as it was.
+        return record.status == .failed || contains(record.id)
+    }
+    public func contains(_ id: UUID) -> Bool { held.contains { $0.record.id == id } }
+    public var records: [DictationRecord] { held.map(\.record).sorted { $0.createdAt > $1.createdAt } }
+    public mutating func hold(_ record: DictationRecord, at now: Date) {
+        remove(record.id)
+        held.append((record, now))
+    }
+    public mutating func remove(_ id: UUID) { held.removeAll { $0.record.id == id } }
+    /// A change made to an entry held here, such as an edit of its text.
+    public mutating func update(_ record: DictationRecord) {
+        guard let index = held.firstIndex(where: { $0.record.id == record.id }) else { return }
+        held[index].record = record
+    }
+    /// An entry ended some other way: it waits here no longer, and a dictation that went through
+    /// lets go of those that had failed before it was said. Returns the others let go, whose
+    /// recordings are to be removed.
+    public mutating func settle(_ record: DictationRecord) -> [DictationRecord] {
+        remove(record.id)
+        guard record.mode == .dictation, record.status == .completed else { return [] }
+        let released = held.filter { $0.failed <= record.createdAt }.map(\.record)
+        held.removeAll { $0.failed <= record.createdAt }
+        return released
+    }
+    public mutating func removeAll() -> [DictationRecord] {
+        defer { held = [] }
+        return records
+    }
+    /// History as the window shows it: what is stored and what waits here, newest first.
+    public func joined(with stored: [DictationRecord]) -> [DictationRecord] {
+        guard !held.isEmpty else { return stored }
+        let ids = Set(stored.map(\.id))
+        return (stored + records.filter { !ids.contains($0.id) }).sorted { $0.createdAt > $1.createdAt }
+    }
+}
+
 /// A dictation's WAV file whose sizes were never written because Verb stopped mid-recording:
 /// they are set from the file's length, so every second recorded can be played and retried.
 public enum WAVRepair {

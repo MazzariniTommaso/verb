@@ -202,4 +202,37 @@ final class DataTests: XCTestCase {
         let record = try JSONDecoder().decode(DictationRecord.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertNil(record.handsFree)
     }
+
+    func testWithHistoryOffAFailedTranscriptionKeepsItsRecordingUntilADictationGoesIn() {
+        func failed(at said: TimeInterval, mode: CaptureMode = .dictation, raw: String = "", status: SessionStatus = .failed) -> DictationRecord {
+            DictationRecord(createdAt: Date(timeIntervalSince1970: said), rawText: raw, mode: mode, status: status, audioName: "\(said).wav")
+        }
+        var unkept = UnkeptFailures()
+        let first = failed(at: 100)
+        XCTAssertTrue(unkept.keeps(first, retention: .none))
+        XCTAssertFalse(unkept.keeps(first, retention: .month), "with history on the entry is stored as any other")
+        XCTAssertFalse(unkept.keeps(failed(at: 1, raw: "ciao"), retention: .none), "the words were heard: they are the last dictation")
+        XCTAssertFalse(unkept.keeps(failed(at: 1, mode: .command), retention: .none), "a voice edit can’t be retried")
+        XCTAssertFalse(unkept.keeps(failed(at: 1, status: .cancelled), retention: .none), "cancelled on purpose")
+        unkept.hold(first, at: Date(timeIntervalSince1970: 110))
+        XCTAssertTrue(unkept.keeps(failed(at: 100, status: .cancelled).with(id: first.id), retention: .none), "a retry given up on is still the failure")
+        // Said before the failure was known, as one queued behind it: it says nothing about the server.
+        XCTAssertEqual(unkept.settle(failed(at: 105, raw: "a", status: .completed)), [])
+        // A second failure doesn't take the place of the first.
+        let second = failed(at: 120)
+        unkept.hold(second, at: Date(timeIntervalSince1970: 130))
+        XCTAssertEqual(unkept.records.map(\.id), [second.id, first.id])
+        XCTAssertEqual(unkept.joined(with: [failed(at: 110, raw: "stored", status: .completed)]).map(\.createdAt.timeIntervalSince1970), [120, 110, 100])
+        // A voice edit that goes through is no dictation.
+        XCTAssertEqual(unkept.settle(failed(at: 200, mode: .command, raw: "x", status: .completed)), [])
+        XCTAssertEqual(unkept.settle(failed(at: 125, raw: "b", status: .completed)).map(\.id), [first.id], "said after the first failed, before the second did")
+        XCTAssertEqual(unkept.records.map(\.id), [second.id])
+        // Its own retry going through ends the wait, with nothing else to remove.
+        XCTAssertEqual(unkept.settle(failed(at: 120, raw: "c", status: .completed).with(id: second.id)), [])
+        XCTAssertTrue(unkept.records.isEmpty)
+    }
+}
+
+private extension DictationRecord {
+    func with(id: UUID) -> DictationRecord { var copy = self; copy.id = id; return copy }
 }

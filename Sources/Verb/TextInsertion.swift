@@ -390,6 +390,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     static let keptInHistory = "Not pasted · kept in History"
     static let keptMoved = "Destination changed · kept as your last dictation"
     static let retried = "Retried · the new text is in History"
+    static let retriedUnkept = "Retried · kept as your last dictation"
     static let keysHeld = "Keys still held · kept as your last dictation"
     static func notTaken(_ app: String) -> String { "\(app) didn’t take the paste · kept as your last dictation" }
     static func notAnswered(_ app: String) -> String { "\(app) didn’t answer · kept as your last dictation" }

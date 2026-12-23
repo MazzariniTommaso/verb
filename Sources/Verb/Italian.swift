@@ -29,6 +29,7 @@ enum Italian {
     }
 
     private static let suffixes = [(" The recording is saved. Retry it from History.", " La registrazione è salvata. Riprova dalla Cronologia."),
+                                   (" The recording is kept until your next dictation goes in, or until you quit. Retry it from History.", " La registrazione resta fino alla prossima dettatura riuscita, o finché non chiudi Verb. Riprova dalla Cronologia."),
                                    (" It isn’t signed in: open Terminal, run the CLI and sign in, then refresh.", " Non hai fatto l’accesso: apri il Terminale, avvia la CLI, accedi e poi aggiorna."),
                                    (" It rests for three minutes; dictations meanwhile go in as said.", " Resta fermo tre minuti; intanto le dettature vanno com’erano.")]
     private static let compiled: [(NSRegularExpression, String)] = patterns.compactMap { pattern, template in
@@ -214,6 +215,7 @@ enum Italian {
         "Remote processing is off. Turn it on in Settings, or recognise speech on this Mac.": "L’elaborazione remota è disattivata. Attivala nelle Impostazioni, o riconosci la voce su questo Mac.",
         "The speech server’s address needs fixing in Models.": "L’indirizzo del server vocale va corretto in Modelli.",
         "Retried · the new text is in History": "Riprovata · il nuovo testo è nella Cronologia",
+        "Retried · kept as your last dictation": "Riprovata · tenuta da parte",
         "A meeting couldn’t be written down. Its recordings are kept: retry it in Notes.": "Non sono riuscito a scrivere una riunione. Le registrazioni restano: riprova da Note.",
         "The writing model took too long, so the words went in as said. It rests for three minutes; dictations meanwhile go in as said.":
             "Il modello di scrittura ci ha messo troppo, quindi le parole sono andate com’erano. Resta fermo tre minuti; intanto le dettature vanno com’erano.",

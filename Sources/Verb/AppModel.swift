@@ -229,6 +229,8 @@ struct SheetWriting: Equatable {
     }
     /// Set while a voice edit or a transform runs; nil while the model only tidies up a dictation.
     @Published var rewrite: Rewrite?
+    /// With history off, the dictations that couldn't be written down, held for Retry (see `UnkeptFailures`).
+    private var unkept = UnkeptFailures()
     /// A dictation cancelled a moment ago, still on disk: Restore writes it down after all.
     @Published var restorable: CancelledDictation?
     private var restoreExpiry: Task<Void, Never>?
@@ -840,7 +842,7 @@ struct SheetWriting: Equatable {
             }
         } catch { notify(error.localizedDescription) }
     }
-    func reloadHistory() { do { history = try store.all() } catch { notify(error.localizedDescription) } }
+    func reloadHistory() { do { history = unkept.joined(with: try store.all()) } catch { notify(error.localizedDescription) } }
     /// Changes what History keeps. A change that would delete entries or recordings now waits
     /// for a yes, with how many; nothing deleted can come back.
     func proposeKeeping(retention: Retention? = nil, keepAudio: Bool? = nil) {
@@ -1182,6 +1184,7 @@ struct SheetWriting: Equatable {
     }
     func discard(_ record: DictationRecord) throws {
         try store.delete(record)
+        unkept.remove(record.id)
         if let name = record.audioName, let url = paths.audioURL(name), FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
         reloadHistory()
     }
@@ -1444,7 +1447,8 @@ struct SheetWriting: Equatable {
                     // ended with the screen locked.
                     let hold = held ?? (screenLocked || screensAsleep ? "The screen locked during the dictation, so it wasn’t pasted. It’s in History." : nil)
                     if let hold { record.delivery = TextInserter.keptInHistory; notify(hold) }
-                    else if target == nil, retrying { record.delivery = TextInserter.retried }
+                    // With history off the text is nowhere but the last dictation: the overlay says which keys paste it.
+                    else if target == nil, retrying { record.delivery = snapshot.retention == .none ? TextInserter.retriedUnkept : TextInserter.retried }
                     else {
                         let entry = record.id, app = target?.appName ?? ""
                         if !snapshot.autoInsert { record.delivery = "Ready to copy" }
@@ -1492,12 +1496,12 @@ struct SheetWriting: Equatable {
                 if !record.rawText.isEmpty, record.mode != .command { record.text = record.rawText; latestText = record.rawText; latestOriginal = record.rawText }
                 do { try finalizeStorage(&record, settings: snapshot) } catch { notify(error.localizedDescription) }
                 failedID = record.id
-                keptRecording = record.mode != .command && snapshot.retention != .none && record.audioName != nil
+                keptRecording = record.mode != .command && record.audioName != nil
                 // Escape while it is written: the words stay in History, and Restore offers them for a few seconds.
                 if cancelled, record.mode == .dictation, keptRecording, !retrying { var kept = record; kept.status = .processing; kept.error = nil; keepForRestore(kept, target: target, settings: snapshot, library: words, terms: terms, code: code) }
                 let unanswered = record.mode == .ask && error.localizedDescription == AppModel.writerNeeded
                 status = cancelled ? (keptRecording ? "Cancelled · recording saved" : "Cancelled") : record.mode == .command ? "Couldn't apply the edit" : unanswered ? AppModel.writerNeeded : record.mode == .ask ? "Couldn't answer" : "Couldn't finish dictation"; outcome = cancelled ? .cancelled : .failed
-                if !cancelled { notify(error.localizedDescription + (keptRecording ? " " + AppModel.savedForRetry : "")) }
+                if !cancelled { notify(error.localizedDescription + (keptRecording ? " " + (snapshot.retention == .none ? AppModel.heldForRetry : AppModel.savedForRetry) : "")) }
             }
         }
     }
@@ -1554,16 +1558,23 @@ struct SheetWriting: Equatable {
     static let accessibilityLost = "Verb’s keys stopped: Accessibility is off. Allow it again in System Settings. If Verb is already on there, remove it with − and add it again."
     /// Added to an error when the recording stayed for Retry.
     static let savedForRetry = "The recording is saved. Retry it from History."
+    /// The same with history off, where it is held in memory only.
+    static let heldForRetry = "The recording is kept until your next dictation goes in, or until you quit. Retry it from History."
     static let writerNeeded = "Choose a writing model in Models to ask Verb."
     func finalizeStorage(_ record: inout DictationRecord, settings snapshot: Settings) throws {
         // A dictation that failed or was cancelled keeps its recording for Retry, whatever the audio
         // setting; it expires with the other recordings.
         let retryable = record.status == .failed || record.status == .cancelled
+        // History off, and nothing was heard: the recording waits in memory for Retry.
+        if unkept.keeps(record, retention: snapshot.retention) { unkept.hold(record, at: Date()); return }
         if snapshot.retention == .none || (!snapshot.keepAudio && !retryable) {
-            if let name = record.audioName, let url = paths.audioURL(name), FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
-            record.audioName = nil
+            removeAudio(record); record.audioName = nil
         }
         if snapshot.retention != .none { try store.save(record) }
+        unkept.settle(record).forEach(removeAudio)
+    }
+    private func removeAudio(_ record: DictationRecord) {
+        if let name = record.audioName, let url = paths.audioURL(name) { try? FileManager.default.removeItem(at: url) }
     }
     /// The recording, or what was set up for it, is over. The dictation being written, if any, goes on.
     func resetRecording() {
@@ -1660,6 +1671,7 @@ struct SheetWriting: Equatable {
     }
     func delete(_ record: DictationRecord) {
         guard !busy else { return }
+        unkept.remove(record.id)
         do { try store.delete(record); reloadHistory() } catch { notify(error.localizedDescription) }
         // Gone from the Mac means gone from Home and from the paste and copy keys too.
         if record.text == latestText || record.rawText == latestOriginal { refreshLatest() }
@@ -1670,13 +1682,17 @@ struct SheetWriting: Equatable {
     }
     func clearHistory() {
         guard !busy else { return }
+        unkept.removeAll().forEach(removeAudio)
         do { for record in history { try store.delete(record) }; latestText = ""; latestOriginal = ""; reloadHistory() } catch { notify(error.localizedDescription) }
         // Saved audio includes the meetings' recordings; their notes stay.
         pruneMeetings(all: true)
     }
     func saveEdited(_ record: DictationRecord, text: String) {
         var updated = record; updated.text = text
-        do { try store.save(updated); reloadHistory() } catch { notify(error.localizedDescription); return }
+        do {
+            if unkept.contains(record.id) { unkept.update(updated) } else { try store.save(updated) }
+            reloadHistory()
+        } catch { notify(error.localizedDescription); return }
         // The last dictation, edited, is what the paste and copy keys give.
         if record.text == latestText { latestText = text }
     }
@@ -1885,6 +1901,7 @@ struct SheetWriting: Equatable {
         // and waits in History too.
         if phase == .recording { keepInterruptedRecording() } else { cancel() }
         dropRestorable(); stopMeetingForQuit(); inserter.restoreClipboardForQuit()
+        unkept.removeAll().forEach(removeAudio)
         ducker.restore(); downloadTask?.cancel(); harnessTask?.cancel(); harnessTestTask?.cancel(); voiceCheck?.cancel(); recorder.stopListening(); writer.stop()
     }
     /// Quitting while recording: the audio so far is closed and saved, and History offers Retry.
