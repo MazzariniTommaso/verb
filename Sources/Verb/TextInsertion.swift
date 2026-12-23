@@ -26,9 +26,6 @@ import VerbCore
     var verdict: InsertionPolicy.Verdict {
         InsertionPolicy.verdict(hasElement: element != nil, role: role, hasTextRange: range != nil, bundleID: bundleID, isVerb: pid == ProcessInfo.processInfo.processIdentifier, editable: editable)
     }
-    /// Apps that hold passwords: nothing typed or read there.
-    static let sensitiveApps: Set<String> = ["com.agilebits.onepassword7", "com.1password.1password", "com.apple.Passwords", "com.apple.keychainaccess", "com.bitwarden.desktop",
-                                             "org.keepassxc.keepassxc", "com.lastpass.LastPass", "in.sinew.Enpass-Desktop"]
     /// Set when an app didn't answer in time. A capture that reads several things stops asking then.
     private(set) static var timedOut = false
     static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -96,7 +93,7 @@ import VerbCore
         let app = NSRunningApplication(processIdentifier: focus.pid)
         let bundleID = app?.bundleIdentifier ?? "", element = focus.element
         let subrole = element.flatMap { attribute($0, kAXSubroleAttribute) as? String } ?? ""
-        let secure = subrole == kAXSecureTextFieldSubrole || sensitiveApps.contains(bundleID)
+        let secure = subrole == kAXSecureTextFieldSubrole || InsertionPolicy.holdsPasswords(bundleID)
         let range = timedOut ? nil : element.flatMap(selectedRange)
         let role = timedOut ? nil : element.flatMap { attribute($0, kAXRoleAttribute) as? String }
         let selection = !secure && includeSelection && !timedOut ? (element.flatMap { attribute($0, kAXSelectedTextAttribute) as? String } ?? "") : ""

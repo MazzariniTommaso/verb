@@ -1,11 +1,12 @@
 import AppKit
 import CoreGraphics
+import VerbCore
 
 /// What is just before the cursor in apps that don't show their text to Accessibility, such as
 /// Sublime Text, VS Code or a browser's address bar: the last characters typed there, and the
 /// text Verb itself pasted. It is kept in memory only, never saved, at most 40 characters, and
 /// forgotten at a click, an arrow key, a shortcut or a switch to another app. Password fields
-/// hide their keys from every app, Verb included.
+/// hide their keys from every app, Verb included; in password managers nothing typed is kept.
 @MainActor final class TypingContext {
     /// Set on the key events Verb posts itself (⌘V, ⌘C, arrows), so they are not taken for typing.
     nonisolated static let marker: Int64 = 0x5645_5242
@@ -30,8 +31,11 @@ import CoreGraphics
 
     /// A key that reached an app.
     func typed(_ event: CGEvent) {
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let front = frontmost?.processIdentifier ?? 0
         if front != app { app = front; tail = ""; moments = [] }
+        // Nothing typed in a password manager is kept, not even how much.
+        if InsertionPolicy.holdsPasswords(frontmost?.bundleIdentifier) { tail = ""; moments = []; return }
         // Shortcuts (⌘V of something unknown, ⌘Z, ⌘←) move or change what Verb can't see.
         if !event.flags.intersection([.maskCommand, .maskControl]).isEmpty { tail = ""; return }
         switch event.getIntegerValueField(.keyboardEventKeycode) {

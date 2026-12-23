@@ -4,6 +4,14 @@ import XCTest
 /// Text that fits the field it goes into, words learned from corrections, names read from the
 /// field, formatted snippets, and the richer totals.
 final class FieldTests: XCTestCase {
+    func testNothingTypedInAPasswordManagerIsRemembered() {
+        for app in ["com.1password.1password", "com.apple.Passwords", "com.apple.keychainaccess", "com.bitwarden.desktop"] {
+            XCTAssertTrue(InsertionPolicy.holdsPasswords(app), app)
+        }
+        XCTAssertFalse(InsertionPolicy.holdsPasswords("com.apple.TextEdit"))
+        XCTAssertFalse(InsertionPolicy.holdsPasswords(nil))
+    }
+
     func testAFieldNeverReadIsNotPastedInto() {
         XCTAssertEqual(FieldIdentity.atPaste(unanswered: false, justAsked: false), .compare)
         XCTAssertEqual(FieldIdentity.atPaste(unanswered: true, justAsked: false), .keep, "a field read at paste time would be compared with itself")

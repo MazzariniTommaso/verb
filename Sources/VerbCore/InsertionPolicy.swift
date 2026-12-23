@@ -2,6 +2,11 @@ import Foundation
 
 /// Whether the element in front can take text, judged from what Accessibility reports about it.
 public enum InsertionPolicy {
+    /// Apps that hold passwords: nothing typed or read there.
+    private static let passwordManagers: Set<String> = ["com.agilebits.onepassword7", "com.1password.1password", "com.apple.Passwords", "com.apple.keychainaccess", "com.bitwarden.desktop",
+                                                        "org.keepassxc.keepassxc", "com.lastpass.LastPass", "in.sinew.Enpass-Desktop"]
+    public static func holdsPasswords(_ bundleID: String?) -> Bool { bundleID.map(passwordManagers.contains) ?? false }
+
     public enum Verdict: Equatable, Sendable {
         /// A text field, text area or editor: paste into it.
         case textField
