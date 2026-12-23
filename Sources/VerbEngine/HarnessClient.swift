@@ -41,6 +41,15 @@ public final class HarnessClient: @unchecked Sendable {
         result["DISABLE_AUTOUPDATER"] = "1"; result["DISABLE_TELEMETRY"] = "1"; result["DISABLE_ERROR_REPORTING"] = "1"
         return result // API keys, alternate endpoints, nested-agent variables and token overrides are not inherited.
     }
+    /// Removes the folders, each with a call's instructions, that a call cut short left behind,
+    /// such as when Verb quit halfway. A call under way is younger than an hour.
+    public static func removeStaleWorkspaces(in folder: URL = FileManager.default.temporaryDirectory) {
+        let fm = FileManager.default
+        for url in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] where url.lastPathComponent.hasPrefix("Verb-CLI-") {
+            guard let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, Date().timeIntervalSince(modified) > 3600 else { continue }
+            try? fm.removeItem(at: url)
+        }
+    }
     private func workspace() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Verb-CLI-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]); return url

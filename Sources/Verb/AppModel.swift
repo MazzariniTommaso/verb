@@ -558,6 +558,7 @@ struct SheetWriting: Equatable {
         store = try HistoryStore(paths: paths)
         speech = LocalSpeech(root: paths.models, bundledRoot: Bundle.main.resourceURL?.appendingPathComponent("MLXModels"))
         writer = LocalWriterProcess(paths: paths)
+        if services { HarnessClient.removeStaleWorkspaces() }
         let interrupted = try store.recoverInterrupted(); try store.prune(retention: settings.retention, keepAudio: settings.keepAudio)
         try store.removeOrphanedAudio()
         history = try store.all(); latestText = history.lastText; latestOriginal = history.lastOriginal

@@ -35,6 +35,14 @@ final class HarnessTests: XCTestCase {
         do { _ = try await HarnessClient().edit(system: "", user: "private", settings: settings); XCTFail("Remote must be blocked") }
         catch { XCTAssertTrue(error.localizedDescription.contains("Remote processing is off")) }
     }
+    func testWorkspacesLeftBehindAreRemovedAfterAnHour() throws {
+        let fm = FileManager.default
+        let stale = directory.appendingPathComponent("Verb-CLI-stale"), fresh = directory.appendingPathComponent("Verb-CLI-fresh"), other = directory.appendingPathComponent("notes")
+        for folder in [stale, fresh, other] { try fm.createDirectory(at: folder, withIntermediateDirectories: true); try Data([1]).write(to: folder.appendingPathComponent("system.txt")) }
+        for folder in [stale, other] { try fm.setAttributes([.modificationDate: Date().addingTimeInterval(-7200)], ofItemAtPath: folder.path) }
+        HarnessClient.removeStaleWorkspaces(in: directory)
+        XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: directory.path)), ["Verb-CLI-fresh", "notes"], "a call under way is younger")
+    }
     func testChildEnvironmentExcludesBillingAndEndpointOverrides() {
         let environment = HarnessClient.environment(executable: "/bin/test")
         for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "OPENAI_BASE_URL", "CURSOR_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "NODE_OPTIONS", "CLAUDECODE"] { XCTAssertNil(environment[key]) }
