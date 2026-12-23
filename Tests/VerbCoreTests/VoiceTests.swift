@@ -394,4 +394,25 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(CopiedText.chromiumCustomData(Data([1, 2, 3])), [:])
         XCTAssertEqual(CopiedText.chromiumCustomData(pickle([("a", "b")]).prefix(12)), [:], "a record cut short gives nothing")
     }
+
+    func testARequestWritesAtTheCursorOnlyWhenNothingIsSurelySelected() {
+        func copied(_ text: String?, changed: Bool = true, metadata: String? = nil, in bundle: String = "com.sublimetext.4") -> CopiedSelection {
+            CopiedText.selection(changed: changed, text: text, metadata: metadata, bundleID: bundle)
+        }
+        XCTAssertEqual(copied("let a = 1"), .text("let a = 1"))
+        // A line selected whole and the line the cursor sits on copy the same: never written over.
+        XCTAssertEqual(copied("    let a = 1\n"), .unsure)
+        XCTAssertEqual(copied("    let a = 1\n", in: "com.jetbrains.intellij"), .unsure)
+        XCTAssertEqual(copied(nil), .unsure, "something that isn’t text was selected, such as an image")
+        XCTAssertEqual(copied(nil, changed: false), .nothing)
+        XCTAssertEqual(copied("    \n"), .nothing, "a blank line holds no words to lose")
+        // VS Code and its kin say themselves that nothing was selected, or that the line was.
+        let empty = #"{"isFromEmptySelection":true}"#, chosen = #"{"isFromEmptySelection":false}"#
+        XCTAssertEqual(copied("let a = 1\n", metadata: empty, in: "com.microsoft.VSCode"), .nothing)
+        XCTAssertEqual(copied("let a = 1\n", metadata: chosen, in: "com.microsoft.VSCode"), .text("let a = 1\n"))
+        XCTAssertEqual(CopiedSelection.text("ciao").selected, "ciao")
+        for other in [CopiedSelection.unsure, .nothing, .unasked] { XCTAssertEqual(other.selected, "", "edits and transforms go on asking for a selection") }
+        XCTAssertTrue(CopiedSelection.nothing.isSurelyEmpty)
+        for other in [CopiedSelection.text("ciao"), .unsure, .unasked] { XCTAssertFalse(other.isSurelyEmpty, "\(other)") }
+    }
 }

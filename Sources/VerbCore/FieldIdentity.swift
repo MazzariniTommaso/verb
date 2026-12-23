@@ -56,6 +56,22 @@ extension FieldIdentity {
 }
 
 /// What an app said about the text it copied.
+/// The selection of an app that hides it from Accessibility, as copying it told.
+public enum CopiedSelection: Equatable, Sendable {
+    case text(String)
+    /// Something came that may not be a selection: a line the editor also copies with only a
+    /// cursor, or something that isn't text.
+    case unsure
+    /// Nothing was copied, or the app says nothing was selected.
+    case nothing
+    /// The app couldn't be asked: the keys were still held, or the field was gone.
+    case unasked
+    /// What an edit or a request is about: only what was surely selected.
+    public var selected: String { if case .text(let text) = self { text } else { "" } }
+    /// Whether text can go where the cursor is without taking the place of anything.
+    public var isSurelyEmpty: Bool { self == .nothing }
+}
+
 public enum CopiedText {
     /// VS Code, Cursor and their kin copy the whole line when nothing is selected, and say so in
     /// the JSON they put on the clipboard next to the text.
@@ -65,10 +81,22 @@ public enum CopiedText {
     }
 
     /// Editors such as Sublime Text and JetBrains' copy the whole line when nothing is selected and
-    /// don't say so: there, one line with its newline counts as no selection.
+    /// don't say so: there, one line with its newline may be only the cursor's.
     public static func isUnmarkedLine(_ text: String, bundleID: String) -> Bool {
         guard CodeBundles.editors.contains(bundleID) || bundleID.hasPrefix("com.jetbrains."), text.last?.isNewline == true else { return false }
         return !text.dropLast().contains(where: \.isNewline)
+    }
+
+    /// What a ⌘C told of the selection. `changed`: the app put something on the clipboard;
+    /// `text` and `metadata`: what it put there.
+    public static func selection(changed: Bool, text: String?, metadata: String?, bundleID: String) -> CopiedSelection {
+        guard changed else { return .nothing }
+        // What the app says goes: its whole line, copied from an empty selection, is nothing selected.
+        if let metadata, isWholeLine(metadata: metadata) { return .nothing }
+        guard let text else { return .unsure }
+        if text.allSatisfy(\.isWhitespace) { return .nothing }
+        if metadata == nil, isUnmarkedLine(text, bundleID: bundleID) { return .unsure }
+        return .text(text)
     }
 
     /// The extra kinds of data a Chromium or Electron app put on the clipboard, by name. They

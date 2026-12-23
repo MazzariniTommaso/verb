@@ -444,7 +444,7 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         // Accessibility can't tell whether a hidden selection moved: it is copied again, and the text
         // goes in only where that selection still is.
         if requireSelection, let copied {
-            guard try await copySelection(for: target) == copied else { return Self.keptMoved }
+            guard try await copySelection(for: target) == .text(copied) else { return Self.keptMoved }
             guard target.stillMatches(requireSelection: requireSelection) else { return Self.keptMoved }
         }
 
@@ -474,14 +474,14 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     /// Accessibility, such as VS Code, Sublime Text and many Electron apps. It waits for the
     /// keys to be let go, as a held ⌃ or ⌥ would change ⌘C, copies only while the field is still
     /// the one you spoke for, and gives the clipboard its contents back straight after.
-    func copySelection(for target: TextTarget) async throws -> String? {
+    func copySelection(for target: TextTarget) async throws -> CopiedSelection {
         let deadline = Date().addingTimeInterval(1.5)
         while Self.modifierKeysDown {
             try Task.checkCancellation()
-            guard Date() < deadline else { return nil }
+            guard Date() < deadline else { return .unasked }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        guard AXIsProcessTrusted(), target.stillMatches() else { return nil }
+        guard AXIsProcessTrusted(), target.stillMatches() else { return .unasked }
         lateCopy?.cancel()
         let board = NSPasteboard.general
         // While the last paste is still on the clipboard, what you had copied is the one saved before it.
@@ -489,12 +489,12 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         let saved = pending ? previousClipboard : snapshot(board)
         if pending { pastedChangeCount = nil; previousClipboard = []; supply = nil; lastRead = nil; posted = nil; late = nil }
         let before = board.changeCount
-        guard Self.postCommand(CommandKeys.copy) else { if pending { Self.write(saved, to: board); settle(saved) }; return nil }
+        guard Self.postCommand(CommandKeys.copy) else { if pending { Self.write(saved, to: board); settle(saved) }; return .unasked }
         // A task of its own, which a cancel doesn't reach: the app's copy may still be on its way, and
         // the clipboard is given back before Verb stops.
-        let copied = await Task { @MainActor () -> String? in
+        let copied = await Task { @MainActor () -> CopiedSelection in
             // The app copies in its own time; half a second is plenty. Nothing copied means nothing selected.
-            var copied: String?
+            var copied = CopiedSelection.nothing
             for _ in 0..<25 {
                 try? await Task.sleep(nanoseconds: 20_000_000)
                 if board.changeCount != before { copied = Self.selection(on: board, bundleID: target.bundleID); break }
@@ -522,18 +522,14 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
             return copied
         }.value
         try Task.checkCancellation()
-        guard let copied, !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return copied
     }
-    /// The text an app copied, unless it copied the whole line because nothing was selected, as
-    /// VS Code and its kin do and say in the data they copy with it, and Sublime Text and
-    /// JetBrains' editors do without a word.
-    private static func selection(on board: NSPasteboard, bundleID: String) -> String? {
+    /// What the app put on the clipboard, read for what it tells of the selection: VS Code and
+    /// its kin say in the data they copy with the text when it is the cursor's whole line.
+    private static func selection(on board: NSPasteboard, bundleID: String) -> CopiedSelection {
         let metadata = board.string(forType: NSPasteboard.PasteboardType("vscode-editor-data"))
             ?? ["org.chromium.web-custom-data", "chromium/x-web-custom-data"].lazy.compactMap { board.data(forType: NSPasteboard.PasteboardType($0)) }.first.flatMap { CopiedText.chromiumCustomData($0)["vscode-editor-data"] }
-        let text = board.string(forType: .string)
-        if let metadata { return CopiedText.isWholeLine(metadata: metadata) ? nil : text }
-        return text.flatMap { CopiedText.isUnmarkedLine($0, bundleID: bundleID) ? nil : $0 }
+        return CopiedText.selection(changed: true, text: board.string(forType: .string), metadata: metadata, bundleID: bundleID)
     }
 
     /// Moves the cursor back over the last `count` characters just pasted, to where a

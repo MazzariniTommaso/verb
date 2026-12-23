@@ -41,7 +41,7 @@ extension AppModel {
             try add(word)
             return
         case .addSelection:
-            guard let word = Assistant.word(fromSelection: try await selection(of: target, read: selected)) else {
+            guard let word = Assistant.word(fromSelection: try await selection(of: target, read: selected).selected) else {
                 try discard(record); status = "Select the word first: four words at most."; outcome = .hint; return
             }
             try add(word)
@@ -115,10 +115,10 @@ extension AppModel {
     }
 
     /// The selected text, read at key down or, where an app hides it, by copying it.
-    private func selection(of target: TextTarget?, read: String?) async throws -> String {
-        if let read, !read.isEmpty { return read }
-        guard let target, selectionKind(of: target) == .unknown else { return "" }
-        return try await inserter.copySelection(for: target) ?? ""
+    private func selection(of target: TextTarget?, read: String?) async throws -> CopiedSelection {
+        if let read, !read.isEmpty { return .text(read) }
+        guard let target, selectionKind(of: target) == .unknown else { return .nothing }
+        return try await inserter.copySelection(for: target)
     }
 
     /// What is selected where the keys went down, as the edit keys read it.
@@ -135,11 +135,12 @@ extension AppModel {
         let site = sessionSite
         // What is selected is the subject of the request, read as the edit keys read it, by copying it where an app hides it.
         // It goes to any writer: choosing the keys with text selected is the choice to send it. It stays out of History.
-        let selection = try await selection(of: target, read: selected)
+        let found = try await selection(of: target, read: selected), selection = found.selected
         let selectionWords = selection.split(whereSeparator: \.isWhitespace).count
         if selectionWords > 0 { RunLog.mark(record.id, "selection read", "\(selectionWords) words") }
-        // The answer never replaces a selection: it stays in the box, to copy.
-        let field = (target.map { $0.verdict != .none && !$0.secure } ?? false) && selectionWords == 0
+        // The answer never replaces a selection: it stays in the box, to copy, and so it does where
+        // there may be one, as when an editor copies a line that may be only the cursor's.
+        let field = (target.map { $0.verdict != .none && !$0.secure } ?? false) && found.isSurelyEmpty
         let draft = Assistant.isDraft(request) && field && snapshot.autoInsert
         // What is on screen stays on this Mac: only a model on this Mac reads it.
         let local = snapshot.writingStaysOnMac
