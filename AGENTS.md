@@ -18,7 +18,7 @@ bash scripts/build.sh                                        # release/Verb.app;
 bash scripts/package.sh                                      # release/Verb.dmg to share, without speech weights
 VERB_SIGN_IDENTITY=… VERB_NOTARY_PROFILE=… bash scripts/package.sh   # the same, signed with a Developer ID and notarized
 swift build -c release --product Verb                        # just the binary, enough for renders and checks
-swift test                                                   # 359 tests; all must pass
+swift test                                                   # 360 tests; all must pass
 .build/release/Verb --render-snapshots DIR [--only a,b]      # every screen, EN/IT × light/dark, throwaway profile
 .build/release/Verb --check-welcome FILE                     # welcome and tour, off screen, result written to FILE
 .build/release/Verb --check-window FILE                      # the windows' smallest and largest sizes, in invisible windows

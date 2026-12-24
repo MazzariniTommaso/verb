@@ -87,6 +87,22 @@ final class LastPasteTests: XCTestCase {
         XCTAssertNil(LastPaste.restored(after: .unknown))
     }
 
+    func testUndoAsksTheAppOnlyWhereItHidesItsTextAndNothingWasTouched() {
+        func way(_ verdict: LastPaste.Verdict, restorable: Bool = true, sameElement: Bool = true, showsText: Bool = true, untouched: Bool = true) -> LastPaste.UndoWay {
+            LastPaste.undoWay(verdict, restorable: restorable, sameElement: sameElement, showsText: showsText, untouched: untouched)
+        }
+        XCTAssertEqual(way(.ready), .takeOut)
+        XCTAssertEqual(way(.ready, untouched: false), .takeOut, "The field shows the paste is still there")
+        XCTAssertEqual(way(.ready, restorable: false), .appUndo)
+        XCTAssertEqual(way(.ready, restorable: false, untouched: false), .cantBringBack)
+        XCTAssertEqual(way(.textChanged, showsText: false), .appUndo, "Sublime Text")
+        XCTAssertEqual(way(.otherField, showsText: false), .appUndo, "Its window is named after the text")
+        XCTAssertEqual(way(.textChanged, showsText: false, untouched: false), .cantSee, "⌘Z would undo what was typed")
+        XCTAssertEqual(way(.otherField, sameElement: false, showsText: false), .changed)
+        XCTAssertEqual(way(.textChanged), .changed)
+        XCTAssertEqual(way(.expired, showsText: false), .changed)
+    }
+
     private let text = "Ciao Marco, ci vediamo domani."
 
     func testAPasteIsReadyWhileItIsRecentInTheSameFieldAndStillBeforeTheCursor() {

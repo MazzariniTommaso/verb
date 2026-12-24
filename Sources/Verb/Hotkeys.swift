@@ -247,6 +247,8 @@ import VerbCore
 
     /// Your clicks and keys seen so far that may have copied something (see `LateCopy.mayCopy`).
     private(set) var inputCount = 0
+    /// When you last clicked or pressed a key that reached an app, for ⌃⌘Z.
+    private(set) var lastTouch = Date.distantPast
 
     /// Whether the dictation keys are down, started or about to start.
     private var dictationDown: Bool { held == .dictation || pending?.mode == .dictation || heldKey == .dictation }
@@ -255,7 +257,14 @@ import VerbCore
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Bool {
         let taken = takes(type: type, event: event)
         if type == .keyDown, LateCopy.mayCopy(command: event.flags.contains(.maskCommand), takenByVerb: taken) { inputCount += 1 }
+        if type == .keyDown, !taken, !isUndo(event) { lastTouch = Date() }
         return taken
+    }
+
+    /// The undo keys pass through here on their way to Verb.
+    private func isUndo(_ event: CGEvent) -> Bool {
+        guard let undo = keys.undoLast, let code = undo.keyCode else { return false }
+        return event.getIntegerValueField(.keyboardEventKeycode) == Int64(code) && KeyModifiers(event.flags) == undo.modifiers
     }
 
     /// Acts on the event, and says whether Verb keeps it.
@@ -304,7 +313,7 @@ import VerbCore
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { if let self { action(self) } } }
     }
     /// A click anywhere.
-    fileprivate func clicked() { inputCount += 1; typing.forget(); onAnyOtherKey?() }
+    fileprivate func clicked() { inputCount += 1; lastTouch = Date(); typing.forget(); onAnyOtherKey?() }
 
     /// Follows the modifiers held on their own. A binding starts after a short wait, so a quick
     /// shortcut that begins with the same keys never starts it, and ends when its keys come up.

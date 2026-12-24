@@ -192,6 +192,7 @@ enum Italian {
         "Ask your new question.": "Fai la tua nuova domanda.",
         "Nothing to undo: the text changed after the paste.": "Niente da annullare: il testo è cambiato dopo l’incolla.",
         "The paste replaced text Verb can’t bring back. Press ⌘Z in the app.": "L’incolla ha sostituito un testo che Verb non sa recuperare. Premi ⌘Z nell’app.",
+        "Verb can’t see the text in this app. Press ⌘Z there.": "Verb non vede il testo di questa app. Premi ⌘Z lì.",
         "Couldn’t take the text out. Press ⌘Z in the app.": "Non sono riuscito a toglierlo. Premi ⌘Z nell’app.",
         "Paste undone": "Testo tolto",
         "For a new voice edit, select the original text and record your instruction again.": "Per una nuova modifica a voce, seleziona il testo originale e registra di nuovo l'istruzione.",

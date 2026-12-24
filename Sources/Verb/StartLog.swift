@@ -54,6 +54,8 @@ import VerbCore
         let trace = traces[id] ?? { let new = Trace(); traces[id] = new; return new }()
         say("\(step) \(ms(trace)) ms\(detail.isEmpty ? "" : " · " + detail)")
     }
+    /// The undo keys: how the paste is taken out, or why not.
+    static func undo(_ way: String, app: String) { say("undo \(way) · app \(app)") }
     /// What a subscription CLI's call reports (launched, first output, ended), as marks of one dictation.
     /// No text, only the step.
     static func tracer(_ id: UUID) -> @Sendable (String) -> Void { { step in Task { @MainActor in mark(id, step) } } }

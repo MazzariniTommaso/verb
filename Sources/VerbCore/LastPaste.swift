@@ -55,6 +55,32 @@ public enum LastPaste {
         }
     }
 
+    /// How ⌃⌘Z takes the paste out.
+    public enum UndoWay: Equatable, Sendable {
+        /// Verb selects the paste and puts back what it replaced.
+        case takeOut
+        /// The app's own ⌘Z: nothing was typed or clicked since the paste, so the paste is what it undoes.
+        case appUndo
+        /// The paste is gone, too old, or no longer right before the cursor.
+        case changed
+        /// It is there, and what it replaced can't be brought back.
+        case cantBringBack
+        /// The app doesn't show its text, and something was typed or clicked since.
+        case cantSee
+    }
+
+    /// `sameElement`: what has the focus is what the paste went to. `showsText`: the app lets its text be
+    /// read there; Sublime Text and many Electron apps don't. `untouched`: no key and no click of yours
+    /// since the paste, in an app whose ⌘Z undoes text.
+    public static func undoWay(_ verdict: Verdict, restorable: Bool, sameElement: Bool, showsText: Bool, untouched: Bool) -> UndoWay {
+        switch verdict {
+        case .expired: .changed
+        case .ready: restorable ? .takeOut : untouched ? .appUndo : .cantBringBack
+        // The window's title may have changed with the text: only the element counts here.
+        case .otherField, .textChanged: !sameElement || showsText ? .changed : untouched ? .appUndo : .cantSee
+        }
+    }
+
     /// Whether an edit of the last dictation may select it now: it is still right where it went, and
     /// no key is held, so what you type meanwhile can't replace it.
     public static func maySelect(_ verdict: Verdict, keysHeld: Bool) -> Bool { verdict == .ready && !keysHeld }
