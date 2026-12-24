@@ -193,7 +193,6 @@ public struct KeyBinding: Codable, Hashable, Sendable {
     public static let shiftCommandC = KeyBinding(modifiers: [.shift, .command], keyCode: 8, label: "⇧ ⌘ C")
     public static let controlCommandC = KeyBinding(modifiers: [.control, .command], keyCode: 8, label: "⌃ ⌘ C")
     public static let controlCommandV = KeyBinding(modifiers: [.control, .command], keyCode: 9, label: "⌃ ⌘ V")
-    public static let controlCommandZ = KeyBinding(modifiers: [.control, .command], keyCode: 6, label: "⌃ ⌘ Z")
     public static let controlOptionN = KeyBinding(modifiers: [.control, .option], keyCode: 45, label: "⌃ ⌥ N")
 
     /// F1 to F20, which can be used on their own.
@@ -270,15 +269,13 @@ public struct KeyBindings: Codable, Equatable, Sendable {
     public var copyLast: KeyBinding? = .controlCommandC
     /// Pastes the last dictation where the cursor is.
     public var pasteLast: KeyBinding? = .controlCommandV
-    /// Takes back the text Verb just pasted, if nothing changed after it.
-    public var undoLast: KeyBinding? = .controlCommandZ
     /// Opens and closes the notepad.
     public var notepad: KeyBinding? = .controlOptionN
     /// Pressed once to start a hands-free dictation and once more to finish it, for anyone who
     /// can't hold keys down. None until chosen.
     public var handsFree: KeyBinding?
     public init() {}
-    private enum CodingKeys: String, CodingKey { case dictation, voiceEdit, ask, copyLast, pasteLast, undoLast, notepad, handsFree }
+    private enum CodingKeys: String, CodingKey { case dictation, voiceEdit, ask, copyLast, pasteLast, notepad, handsFree }
     // A missing entry gets its standard keys; one left empty on purpose stays empty.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -288,7 +285,6 @@ public struct KeyBindings: Codable, Equatable, Sendable {
         }
         dictation = try read(.dictation, .fn); voiceEdit = try read(.voiceEdit, .controlOption); ask = try read(.ask, .optionCommand)
         copyLast = try read(.copyLast, .controlCommandC); pasteLast = try read(.pasteLast, .controlCommandV)
-        undoLast = try read(.undoLast, .controlCommandZ)
         notepad = try read(.notepad, .controlOptionN)
         handsFree = try values.decodeIfPresent(KeyBinding.self, forKey: .handsFree)
     }
@@ -296,17 +292,16 @@ public struct KeyBindings: Codable, Equatable, Sendable {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(dictation, forKey: .dictation); try values.encode(voiceEdit, forKey: .voiceEdit); try values.encode(ask, forKey: .ask)
         try values.encode(copyLast, forKey: .copyLast); try values.encode(pasteLast, forKey: .pasteLast)
-        try values.encode(undoLast, forKey: .undoLast)
         try values.encode(notepad, forKey: .notepad)
         try values.encodeIfPresent(handsFree, forKey: .handsFree)
     }
 
     public subscript(target: KeyTarget) -> KeyBinding? {
         get {
-            switch target { case .dictation: return dictation; case .voiceEdit: return voiceEdit; case .ask: return ask; case .copyLast: return copyLast; case .pasteLast: return pasteLast; case .undoLast: return undoLast; case .notepad: return notepad; case .handsFree: return handsFree; case .transform: return nil }
+            switch target { case .dictation: return dictation; case .voiceEdit: return voiceEdit; case .ask: return ask; case .copyLast: return copyLast; case .pasteLast: return pasteLast; case .notepad: return notepad; case .handsFree: return handsFree; case .transform: return nil }
         }
         set {
-            switch target { case .dictation: dictation = newValue; case .voiceEdit: voiceEdit = newValue; case .ask: ask = newValue; case .copyLast: copyLast = newValue; case .pasteLast: pasteLast = newValue; case .undoLast: undoLast = newValue; case .notepad: notepad = newValue; case .handsFree: handsFree = newValue; case .transform: break }
+            switch target { case .dictation: dictation = newValue; case .voiceEdit: voiceEdit = newValue; case .ask: ask = newValue; case .copyLast: copyLast = newValue; case .pasteLast: pasteLast = newValue; case .notepad: notepad = newValue; case .handsFree: handsFree = newValue; case .transform: break }
         }
     }
     /// Who has these keys now, if anyone.
@@ -328,9 +323,9 @@ public struct KeyBindings: Codable, Equatable, Sendable {
 
 /// Something that can have keys: one of Verb's actions, or a transform.
 public enum KeyTarget: Hashable, Sendable {
-    case dictation, voiceEdit, ask, copyLast, pasteLast, undoLast, notepad, handsFree
+    case dictation, voiceEdit, ask, copyLast, pasteLast, notepad, handsFree
     case transform(UUID)
-    public static let actions: [KeyTarget] = [.dictation, .handsFree, .voiceEdit, .ask, .copyLast, .pasteLast, .undoLast, .notepad]
+    public static let actions: [KeyTarget] = [.dictation, .handsFree, .voiceEdit, .ask, .copyLast, .pasteLast, .notepad]
     /// Held for as long as it lasts, so modifiers alone can be its keys.
     public var hold: Bool { self == .dictation || self == .voiceEdit || self == .ask }
 }

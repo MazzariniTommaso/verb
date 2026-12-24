@@ -23,7 +23,6 @@ import VerbCore
     var onCancel: (() -> Void)?
     var onPaste: (() -> Void)?
     var onCopy: (() -> Void)?
-    var onUndo: (() -> Void)?
     var onNotepad: (() -> Void)?
     /// The hands-free key: starts a dictation, or finishes the one under way.
     var onToggle: (() -> Void)?
@@ -108,7 +107,6 @@ import VerbCore
         case 4: if pressed { onCopy?() }
         case 5: if pressed { onNotepad?() }
         case 6: if pressed { onToggle?() }
-        case 8: if pressed { onUndo?() }
         case 100...: if pressed { onTransform?(Int(id - 100)) }
         default: break
         }
@@ -126,7 +124,7 @@ import VerbCore
             let status = RegisterEventHotKey(code, Self.carbon(binding.modifiers), EventHotKeyID(signature: 0x56455242, id: id), GetApplicationEventTarget(), 0, &reference)
             if status == noErr, let reference { refs.append(reference) } else { taken.append(binding.label) }
         }
-        add(keys.dictation, id: 1); add(keys.voiceEdit, id: 2); add(keys.ask, id: 7); add(keys.pasteLast, id: 3); add(keys.copyLast, id: 4); add(keys.notepad, id: 5); add(keys.handsFree, id: 6); add(keys.undoLast, id: 8)
+        add(keys.dictation, id: 1); add(keys.voiceEdit, id: 2); add(keys.ask, id: 7); add(keys.pasteLast, id: 3); add(keys.copyLast, id: 4); add(keys.notepad, id: 5); add(keys.handsFree, id: 6)
         for (index, binding) in transforms.enumerated() { add(binding, id: UInt32(100 + index)) }
         installTap()
         // The others still work; the first one taken is named.
@@ -247,8 +245,6 @@ import VerbCore
 
     /// Your clicks and keys seen so far that may have copied something (see `LateCopy.mayCopy`).
     private(set) var inputCount = 0
-    /// When you last clicked or pressed a key that reached an app, for ⌃⌘Z.
-    private(set) var lastTouch = Date.distantPast
 
     /// Whether the dictation keys are down, started or about to start.
     private var dictationDown: Bool { held == .dictation || pending?.mode == .dictation || heldKey == .dictation }
@@ -257,14 +253,7 @@ import VerbCore
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Bool {
         let taken = takes(type: type, event: event)
         if type == .keyDown, LateCopy.mayCopy(command: event.flags.contains(.maskCommand), takenByVerb: taken) { inputCount += 1 }
-        if type == .keyDown, !taken, !isUndo(event) { lastTouch = Date() }
         return taken
-    }
-
-    /// The undo keys pass through here on their way to Verb.
-    private func isUndo(_ event: CGEvent) -> Bool {
-        guard let undo = keys.undoLast, let code = undo.keyCode else { return false }
-        return event.getIntegerValueField(.keyboardEventKeycode) == Int64(code) && KeyModifiers(event.flags) == undo.modifiers
     }
 
     /// Acts on the event, and says whether Verb keeps it.
@@ -313,7 +302,7 @@ import VerbCore
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { if let self { action(self) } } }
     }
     /// A click anywhere.
-    fileprivate func clicked() { inputCount += 1; lastTouch = Date(); typing.forget(); onAnyOtherKey?() }
+    fileprivate func clicked() { inputCount += 1; typing.forget(); onAnyOtherKey?() }
 
     /// Follows the modifiers held on their own. A binding starts after a short wait, so a quick
     /// shortcut that begins with the same keys never starts it, and ends when its keys come up.

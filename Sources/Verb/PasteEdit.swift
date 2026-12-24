@@ -1,27 +1,23 @@
 import AppKit
 import ApplicationServices
-import Carbon.HIToolbox
 import VerbCore
 
 /// A paste Verb made, to find again: what went in, when, and the field it went to.
 struct PastedText {
     let text: String
     let at: Date
-    /// When its ⌘V was sent.
-    let sent: Date
     let target: TextTarget
-    let replaced: LastPaste.Replaced
 }
 
-// The last paste, found again in its field: the edit keys edit it when nothing is selected, and the
-// undo keys take it out. Both ask `LastPaste` first, and nothing is touched unless the field in front
-// still holds exactly that text right before the cursor.
+// The last paste, found again in its field: the edit keys edit it when nothing is selected. They ask
+// `LastPaste` first, and nothing is touched unless the field in front still holds exactly that text
+// right before the cursor.
 
 extension AppModel {
     /// Remembers a paste that went in. Text that was only kept, or went nowhere, is not remembered.
     func notePaste(_ text: String, delivery: String, target: TextTarget?) {
         guard delivery.hasPrefix("Paste sent"), let target, target.element != nil, !target.secure else { return }
-        lastPaste = PastedText(text: text, at: Date(), sent: inserter.pasteTime, target: target, replaced: inserter.replaced)
+        lastPaste = PastedText(text: text, at: Date(), target: target)
     }
 
     /// Whether a paste, the last one unless another is named, is still right before the cursor of
@@ -76,66 +72,6 @@ extension AppModel {
         } catch {
             sent = inserter.sentPaste
             throw error
-        }
-    }
-
-    /// The undo keys: the text Verb just pasted comes out again, and what it replaced goes back, if it
-    /// is still right before the cursor. The dictation stays in History.
-    func undoPaste() {
-        guard !busy else { return }
-        let now = TextTarget.capture(details: false), way = undoWay(of: now)
-        RunLog.undo("\(way)", app: now?.bundleID ?? "")
-        switch way {
-        case .changed: hint("Nothing to undo: the text changed after the paste."); return
-        case .cantBringBack: hint("The paste replaced text Verb can’t bring back. Press ⌘Z in the app."); return
-        case .cantSee: hint("Verb can’t see the text in this app. Press ⌘Z there."); return
-        case .appUndo: undoInApp(); return
-        case .takeOut: break
-        }
-        guard let paste = lastPaste, let element = now?.element, let cursor = now?.range, let back = LastPaste.restored(after: paste.replaced) else { return }
-        forgetFailure()
-        let length = LastPaste.length(of: paste.text), start = cursor.location - length, restored = LastPaste.length(of: back)
-        // Whether the field now holds what was there before. An app may say yes without doing it, or
-        // leave what it wrote selected.
-        func undone() -> Bool {
-            if restored == 0 { guard let after = TextTarget.selectedRange(element), after.location == start, after.length == 0 else { return false } }
-            return LastPaste.isUndone(pasted: paste.text, back: back, overBack: restored == 0 ? "" : FieldContext.text(element, CFRange(location: start, length: restored)),
-                                      overPaste: FieldContext.text(element, CFRange(location: start, length: length)))
-        }
-        // Selected by its range, then replaced.
-        guard setRange(CFRange(location: start, length: length), of: element),
-              AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, back as CFString) == .success,
-              undone() else {
-            _ = setRange(cursor, of: element)
-            hint("Couldn’t take the text out. Press ⌘Z in the app."); return
-        }
-        _ = setRange(CFRange(location: start + restored, length: 0), of: element)
-        finishUndo()
-    }
-
-    private func finishUndo() {
-        lastPaste = nil
-        status = "Paste undone"; outcome = .none
-        Announcer.say(lang("Paste undone", "Testo tolto"))
-    }
-
-    private func undoWay(of now: TextTarget?) -> LastPaste.UndoWay {
-        guard let paste = lastPaste else { return .changed }
-        let sameElement = now?.pid == paste.target.pid && paste.target.element.map { then in now?.element.map { CFEqual(then, $0) } ?? false } == true
-        // With secure input on, your keys aren't seen; a terminal's ⌘Z takes back no text.
-        let untouched = hotkeys.lastTouch < paste.sent && !IsSecureEventInputEnabled() && !CodeBundles.terminals.contains(paste.target.bundleID)
-        return LastPaste.undoWay(lastPasteVerdict(of: now, window: LastPaste.undoWindow), restorable: LastPaste.restored(after: paste.replaced) != nil, sameElement: sameElement,
-                                 showsText: now?.range != nil && now?.verdict == .textField, untouched: untouched)
-    }
-
-    /// ⌘Z in the app, once the undo keys are up: held, they would change it. Checked again then.
-    private func undoInApp() {
-        guard let paste = lastPaste else { return }
-        Task {
-            guard (try? await inserter.keysReleased(recording: { false })) == true, !busy, lastPaste?.sent == paste.sent,
-                  undoWay(of: TextTarget.capture(details: false)) == .appUndo, TextInserter.postUndo() else { hint("Couldn’t take the text out. Press ⌘Z in the app."); return }
-            forgetFailure()
-            finishUndo()
         }
     }
 

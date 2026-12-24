@@ -619,7 +619,6 @@ struct SheetWriting: Equatable {
         hotkeys.onUp = { [weak self] in self?.shortcutUp() }
         hotkeys.onHandsFree = { [weak self] in self?.holdToHandsFree() }
         hotkeys.onCopy = { [weak self] in self?.copyLast() }
-        hotkeys.onUndo = { [weak self] in self?.undoPaste() }
         hotkeys.onNotepad = { [weak self] in self?.abandonUnspokenVoiceEdit(); self?.toggleNotepad?() }
         hotkeys.onToggle = { [weak self] in self?.toggle() }
         hotkeys.isHandsFreeActive = { [weak self] in guard let self else { return false }; return self.handsFree && (self.phase == .recording || self.phase == .authorizing) }
@@ -1480,7 +1479,7 @@ struct SheetWriting: Equatable {
                 record.text = SnippetVariables.withhold(plain); record.status = .completed; record.error = warning ?? note; record.processingSeconds = Date().timeIntervalSince(started)
                 if record.mode == .dictation { record.fixes = fixes }
                 latestText = SnippetVariables.lastDictation(plain, before: latestText); latestOriginal = record.rawText
-                // A password is remembered nowhere: nothing to edit or take back, no typed text, and no watch
+                // A password is remembered nowhere: nothing to edit, no typed text, and no watch
                 // over the field it goes into, this one's or the last one's.
                 if holdsSecret { lastPaste = nil; hotkeys.typing.forget(); learner?.cancel(); learner = nil }
                 setPhase(.inserting)

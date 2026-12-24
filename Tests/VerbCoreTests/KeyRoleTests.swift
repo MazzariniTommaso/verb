@@ -46,7 +46,7 @@ final class KeyRoleTests: XCTestCase {
     }
 }
 
-/// Whether the last paste can still be edited or taken back: recent, in the same field, and
+/// Whether the last paste can still be edited: recent, in the same field, and
 /// exactly what the field holds before the cursor.
 final class LastPasteTests: XCTestCase {
     func testTheDictationIsSelectedOnlyAsTheEditGoesInAndOtherwiseLetGo() {
@@ -58,51 +58,6 @@ final class LastPasteTests: XCTestCase {
         XCTAssertFalse(LastPaste.putsCursorBack(selected: false, pasteSent: false), "nothing was selected")
     }
 
-    func testAnUndoTheAppIgnoredIsNotReportedAsDone() {
-        func undone(_ pasted: String, _ back: String, _ field: String) -> Bool {
-            func first(_ length: Int) -> String? { field.utf16.count >= length ? String(decoding: field.utf16.prefix(length), as: UTF16.self) : nil }
-            return LastPaste.isUndone(pasted: pasted, back: back, overBack: back.isEmpty ? "" : first(back.utf16.count), overPaste: first(pasted.utf16.count))
-        }
-        XCTAssertTrue(undone("hello world", "hello", "hello"))
-        XCTAssertFalse(undone("hello world", "hello", "hello world"), "ignored, though the field begins with the old text")
-        XCTAssertTrue(undone("hello", "hello world", "hello world"))
-        XCTAssertFalse(undone("hello", "hello world", "hello"))
-        XCTAssertTrue(undone("hello", "", ""))
-        XCTAssertFalse(undone("hello", "", "hello"))
-        XCTAssertTrue(undone("Hi.", "ciao", "ciao"))
-        XCTAssertFalse(undone("Hi.", "ciao", "Hi."))
-    }
-
-    func testUndoPutsBackWhatThePasteReplaced() {
-        typealias Replaced = LastPaste.Replaced
-        XCTAssertEqual(Replaced.seen(selectionLength: 0, selected: nil, copied: nil), .nothing)
-        XCTAssertEqual(Replaced.seen(selectionLength: 0, selected: "", copied: nil), .nothing)
-        XCTAssertEqual(Replaced.seen(selectionLength: 5, selected: "hello", copied: nil), .text("hello"))
-        XCTAssertEqual(Replaced.seen(selectionLength: 5, selected: nil, copied: nil), .unknown)
-        XCTAssertEqual(Replaced.seen(selectionLength: 5, selected: "", copied: nil), .unknown)
-        XCTAssertEqual(Replaced.seen(selectionLength: nil, selected: nil, copied: nil), .unknown)
-        XCTAssertEqual(Replaced.seen(selectionLength: nil, selected: nil, copied: "hidden"), .text("hidden"))
-        XCTAssertEqual(LastPaste.restored(after: .nothing), "")
-        XCTAssertEqual(LastPaste.restored(after: .text("hello")), "hello")
-        XCTAssertNil(LastPaste.restored(after: .unknown))
-    }
-
-    func testUndoAsksTheAppOnlyWhereItHidesItsTextAndNothingWasTouched() {
-        func way(_ verdict: LastPaste.Verdict, restorable: Bool = true, sameElement: Bool = true, showsText: Bool = true, untouched: Bool = true) -> LastPaste.UndoWay {
-            LastPaste.undoWay(verdict, restorable: restorable, sameElement: sameElement, showsText: showsText, untouched: untouched)
-        }
-        XCTAssertEqual(way(.ready), .takeOut)
-        XCTAssertEqual(way(.ready, untouched: false), .takeOut, "The field shows the paste is still there")
-        XCTAssertEqual(way(.ready, restorable: false), .appUndo)
-        XCTAssertEqual(way(.ready, restorable: false, untouched: false), .cantBringBack)
-        XCTAssertEqual(way(.textChanged, showsText: false), .appUndo, "Sublime Text")
-        XCTAssertEqual(way(.otherField, showsText: false), .appUndo, "Its window is named after the text")
-        XCTAssertEqual(way(.textChanged, showsText: false, untouched: false), .cantSee, "⌘Z would undo what was typed")
-        XCTAssertEqual(way(.otherField, sameElement: false, showsText: false), .changed)
-        XCTAssertEqual(way(.textChanged), .changed)
-        XCTAssertEqual(way(.expired, showsText: false), .changed)
-    }
-
     private let text = "Ciao Marco, ci vediamo domani."
 
     func testAPasteIsReadyWhileItIsRecentInTheSameFieldAndStillBeforeTheCursor() {
@@ -111,11 +66,9 @@ final class LastPasteTests: XCTestCase {
         XCTAssertEqual(LastPaste.verdict(pasted: text, age: 30.1, window: LastPaste.editWindow, sameField: true, before: text), .expired)
     }
 
-    func testEditingGetsHalfAMinuteAndUndoingAMinute() {
-        XCTAssertEqual(LastPaste.editWindow, 30); XCTAssertEqual(LastPaste.undoWindow, 60)
+    func testEditingGetsHalfAMinute() {
+        XCTAssertEqual(LastPaste.editWindow, 30)
         XCTAssertEqual(LastPaste.verdict(pasted: text, age: 45, window: LastPaste.editWindow, sameField: true, before: text), .expired)
-        XCTAssertEqual(LastPaste.verdict(pasted: text, age: 45, window: LastPaste.undoWindow, sameField: true, before: text), .ready)
-        XCTAssertEqual(LastPaste.verdict(pasted: text, age: 61, window: LastPaste.undoWindow, sameField: true, before: text), .expired)
     }
 
     func testAnotherFieldOrChangedTextIsNotThePaste() {
@@ -142,16 +95,12 @@ final class LastPasteTests: XCTestCase {
         XCTAssertEqual(LastPaste.length(of: "ok 👍"), 5, "An emoji is two units")
     }
 
-    func testTheUndoKeysAreFreeAndKeptWhenSettingsAreOlder() throws {
-        XCTAssertEqual(KeyBindings().undoLast, .controlCommandZ)
-        XCTAssertNil(KeyBinding.controlCommandZ.problem(hold: false))
-        XCTAssertTrue(KeyBinding.controlCommandZ.knownUsers.isEmpty)
-        XCTAssertTrue(KeyTarget.actions.allSatisfy { $0 == .undoLast || KeyBindings()[$0]?.sameKeys(as: .controlCommandZ) != true }, "No other action has them")
-        XCTAssertFalse(KeyTarget.undoLast.hold)
-        var keys = KeyBindings(); keys.undoLast = nil
-        XCTAssertNil(try JSONDecoder().decode(KeyBindings.self, from: JSONEncoder().encode(keys)).undoLast, "No keys on purpose is remembered")
-        let older = try JSONDecoder().decode(KeyBindings.self, from: Data(#"{"dictation":{"label":"fn","modifiers":16}}"#.utf8))
-        XCTAssertEqual(older.undoLast, .controlCommandZ, "Settings written before it get the standard keys")
+    func testSettingsWithKeysForAnActionVerbDoesNotHaveStillOpen() throws {
+        let saved = #"{"dictation":{"label":"fn","modifiers":16},"undoLast":{"label":"⌃ ⌘ Z","modifiers":9,"keyCode":6},"notepad":null}"#
+        let keys = try JSONDecoder().decode(KeyBindings.self, from: Data(saved.utf8))
+        XCTAssertEqual(keys.dictation, .fn)
+        XCTAssertNil(keys.notepad, "No keys on purpose is remembered")
+        XCTAssertEqual(keys.pasteLast, .controlCommandV)
     }
 
     func testReturnOnTheAnswerBoxDoesWhatItsMainButtonSays() {

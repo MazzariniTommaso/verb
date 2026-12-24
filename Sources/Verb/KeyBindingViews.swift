@@ -9,7 +9,6 @@ extension KeyTarget {
         case .ask: return t("Ask or do", "Chiedi o fai")
         case .copyLast: return t("Copy the last dictation", "Copia l’ultima dettatura")
         case .pasteLast: return t("Paste the last dictation", "Incolla l’ultima dettatura")
-        case .undoLast: return t("Undo the last paste", "Togli l’ultimo testo incollato")
         case .notepad: return t("Notepad", "Blocco note")
         case .handsFree: return t("Hands-free with one press", "Mani libere con una pressione")
         case .transform(let id): return transforms.first { $0.id == id }?.name ?? t("Transform", "Trasformazione")
@@ -23,7 +22,6 @@ extension KeyTarget {
         case .copyLast: return t("Puts it on the clipboard.", "La mette negli appunti.")
         case .notepad: return t("Opens and closes the notepad over any app.", "Apre e chiude il blocco note sopra ogni app.")
         case .pasteLast: return t("Where the cursor is, even after a dictation with no field.", "Dove c’è il cursore, anche dopo una dettatura senza campo.")
-        case .undoLast: return t("Takes out the text Verb just pasted, if nothing changed after it. It stays in History.", "Toglie il testo che Verb ha appena incollato, se dopo non è cambiato nulla. Resta nella Cronologia.")
         case .handsFree: return t("Optional: one press starts, another finishes.", "Facoltativo: una pressione avvia, un’altra termina.")
         case .transform: return t("Select some text and press the keys: the prompt rewrites it.", "Seleziona un testo e premi i tasti: il prompt lo riscrive.")
         }

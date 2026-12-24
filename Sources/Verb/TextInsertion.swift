@@ -231,13 +231,12 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     }
 }
 
-/// The keys that type “v”, “c” and “z” with ⌘ held on the keyboard layout in use: Dvorak and other
+/// The keys that type “v” and “c” with ⌘ held on the keyboard layout in use: Dvorak and other
 /// layouts move them. QWERTY's keys when the layout can't say.
 @MainActor enum CommandKeys {
     private static var known: (layout: String, keys: [Character: CGKeyCode])?
     static var paste: CGKeyCode { key("v", standard: 9) }
     static var copy: CGKeyCode { key("c", standard: 8) }
-    static var undo: CGKeyCode { key("z", standard: 6) }
 
     private static func key(_ letter: Character, standard: CGKeyCode) -> CGKeyCode {
         guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else { return standard }
@@ -256,11 +255,11 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
         let command = UInt32((cmdKey >> 8) & 0xFF), keyboard = UInt32(LMGetKbdType())
         var found: [Character: CGKeyCode] = [:]
-        for code in [9, 8, 6] + Array(0..<128) {
+        for code in [9, 8] + Array(0..<128) {
             var dead: UInt32 = 0, length = 0
             var characters = [UniChar](repeating: 0, count: 4)
             guard UCKeyTranslate(layout, UInt16(code), UInt16(kUCKeyActionDown), command, keyboard, OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, characters.count, &length, &characters) == noErr,
-                  length == 1, let letter = String(utf16CodeUnits: characters, count: 1).lowercased().first, "vcz".contains(letter), found[letter] == nil else { continue }
+                  length == 1, let letter = String(utf16CodeUnits: characters, count: 1).lowercased().first, letter == "v" || letter == "c", found[letter] == nil else { continue }
             found[letter] = CGKeyCode(code)
         }
         return found.count == 2 ? found : nil
@@ -278,12 +277,8 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
     /// The clipboard as it was at a change count, so the next dictation doesn't read it again.
     private var known: (count: Int, items: [[NSPasteboard.PasteboardType: Data]])?
     var hasPreviousClipboard: Bool { pastedChangeCount != nil }
-    /// What the last paste took the place of, for ⌃⌘Z to put back.
-    private(set) var replaced = LastPaste.Replaced.unknown
     /// Whether the last insert got as far as sending ⌘V to the app.
     private(set) var sentPaste = false
-    /// When the last ⌘V was sent.
-    private(set) var pasteTime = Date.distantPast
     /// The watch for an app slow to copy the last selection asked for; true when there may have been a
     /// selection after all (see `LateCopy.leavesDoubt`). Nil when the last one left nothing to watch. It
     /// ends at the next thing Verb does with the clipboard.
@@ -356,8 +351,6 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         }
         return true
     }
-    /// The undo of the app in front.
-    static func postUndo() -> Bool { postCommand(CommandKeys.undo) }
     static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
     /// Files an app promised to deliver: only that app can, so they can't be kept.
@@ -483,11 +476,8 @@ private final class PasteSupply: NSObject, NSPasteboardItemDataProvider {
         // or firing their input events. Use the application's normal paste path.
         guard stage(text, html: html), let changeCount = pastedChangeCount else { return "Clipboard unavailable · kept as your last dictation" }
         guard target.stillMatches(requireSelection: requireSelection) else { restoreClipboard(); return Self.keptMoved }
-        // Read before the paste: what is selected now is what it takes the place of.
-        let element = target.element, selected = element.flatMap(TextTarget.selectedRange)
-        replaced = .seen(selectionLength: selected.map { $0.length }, selected: (selected?.length ?? 0) > 0 ? element.flatMap { TextTarget.attribute($0, kAXSelectedTextAttribute) as? String } : nil, copied: copied)
         guard Self.postCommand(CommandKeys.paste) else { restoreClipboard(); return "Could not send paste · kept as your last dictation" }
-        posted = Date(); pasteTime = Date(); sentPaste = true
+        posted = Date(); sentPaste = true
         restoreWhenRead(changeCount)
         // The app takes the paste by reading the clipboard, most within a tenth of a second. One
         // that hasn't in a second likely had nowhere to put it: the text stays on the clipboard
